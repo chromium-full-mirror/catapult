@@ -87,6 +87,8 @@ _CROSSBENCH_NAME = {
     'motionmark1.2.crossbench': 'motionmark_1.2',
     'motionmark1.3.crossbench': 'motionmark_1.3',
     'motionmark1.3.1.crossbench': 'motionmark_1.3.1',
+    'motionmark2.crossbench': 'motionmark_2.0-preview',
+    'motionmark2.0.crossbench': 'motionmark_2.0-preview',
     # Speedmeter
     'speedometer2.crossbench': 'speedometer_2',
     'speedometer2.0.crossbench': 'speedometer_2.0',

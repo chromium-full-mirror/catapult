@@ -332,6 +332,30 @@ class FromDictTest(unittest.TestCase):
         'out/Release')
     self.assertEqual(quest, expected)
 
+  def testCrossbenchMotionMark2(self):
+    # motionmark2.crossbench is the waterfall name (latest 2.x, used by
+    # dashboard bisects); motionmark2.0.crossbench is what `cb pinpoint` sends.
+    for benchmark in ('motionmark2.crossbench', 'motionmark2.0.crossbench'):
+      with self.subTest(benchmark=benchmark):
+        arguments = dict(_BASE_ARGUMENTS)
+        arguments['benchmark'] = benchmark
+        arguments['story'] = 'default'
+        quest = run_telemetry_test.RunTelemetryTest.FromDict(arguments)
+
+        extra_args = [
+            '--benchmark-display-name=%s' % benchmark,
+            '--benchmarks=motionmark_2.0-preview',
+            '--browser=release',
+        ] + run_performance_test._DEFAULT_EXTRA_ARGS
+        expected = run_telemetry_test.RunTelemetryTest(
+            'server', run_test_test.DIMENSIONS, extra_args, {
+                'benchmark': benchmark,
+                'hasfilter': '1',
+                'storyfilter': 'default',
+            }, _TELEMETRY_COMMAND[:-1] + ['../../third_party/crossbench/cb.py'],
+            'out/Release')
+        self.assertEqual(quest, expected)
+
   def testCrossbenchNotificationEmbedder(self):
     arguments = dict(_BASE_ARGUMENTS)
     arguments['benchmark'] = 'notification.embedder.crossbench'
