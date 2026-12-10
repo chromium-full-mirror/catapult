@@ -61,10 +61,20 @@ class _NewTest(test.TestCase):
                                                 datastore_hooks.INTERNAL)
     config_with_args = _CONFIGURATION_ARGUMENTS.copy()
     config_with_args.update({'extra_test_args': '--experimental-flag'})
+    config_with_target = _CONFIGURATION_ARGUMENTS.copy()
+    config_with_target.update({
+        'target': 'custom_perf_tests_module',
+        'command': ['luci-auth', 'context', '--', 'bin/run_custom_perf_tests'],
+        'relative_cwd': 'out/shared-Release',
+    })
     stored_object.Set(
         key, {
             'chromium-rel-mac11-pro': _CONFIGURATION_ARGUMENTS,
             'test-config-with-args': config_with_args,
+            'test-config-with-target': config_with_target,
+            'test-config-alias': {
+                'alias': 'test-config-with-target'
+            },
         })
 
 
@@ -464,6 +474,51 @@ class NewTest(_NewTest):
     self.assertEqual(
         ['performance_test_suite'],
         [q._fallback_target for q in quests if hasattr(q, '_fallback_target')])
+
+  def testConfigurationTargetOverridesRequestTarget(self):
+    # The web UI and the dashboard bisect, try and culprit verification paths
+    # send a Telemetry target guessed from the bot and benchmark names.
+    for configuration in ('test-config-with-target', 'test-config-alias'):
+      for comparison_mode in ('performance', 'try'):
+        with self.subTest(
+            configuration=configuration, comparison_mode=comparison_mode):
+          request = dict(_BASE_REQUEST)
+          request.update({
+              'configuration': configuration,
+              'comparison_mode': comparison_mode,
+              'target': 'performance_test_suite',
+          })
+          response = self.Post('/api/new', request, status=200)
+          job = job_module.JobFromId(json.loads(response.body)['jobId'])
+          quests = job.state._quests
+          self.assertEqual(len(quests), 3)
+          self.assertIsInstance(quests[0], quest_module.FindIsolate)
+          self.assertEqual(quests[0]._target, 'custom_perf_tests_module')
+          self.assertIsNone(quests[0]._fallback_target)
+          self.assertIsInstance(quests[1], quest_module.RunGTest)
+          self.assertEqual(
+              quests[1].command,
+              ['luci-auth', 'context', '--', 'bin/run_custom_perf_tests'])
+          self.assertEqual(quests[1].relative_cwd, 'out/shared-Release')
+
+  def testConfigurationTargetWithoutRequestTarget(self):
+    request = dict(_BASE_REQUEST)
+    del request['target']
+    request['configuration'] = 'test-config-with-target'
+    response = self.Post('/api/new', request, status=200)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    quests = job.state._quests
+    self.assertEqual(quests[0]._target, 'custom_perf_tests_module')
+    self.assertIsInstance(quests[1], quest_module.RunGTest)
+
+  def testRequestTargetUsedWhenConfigurationHasNoTarget(self):
+    request = dict(_BASE_REQUEST)
+    request['target'] = 'performance_test_suite'
+    response = self.Post('/api/new', request, status=200)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    quests = job.state._quests
+    self.assertEqual(quests[0]._target, 'performance_test_suite')
+    self.assertIsInstance(quests[1], quest_module.RunTelemetryTest)
 
   def testInvalidTestConfig(self):
     request = dict(_BASE_REQUEST)

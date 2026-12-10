@@ -249,6 +249,18 @@ def _ArgumentsWithConfiguration(original_arguments):
           configured_args = _ParseExtraArgs(v, is_crossbench)
           new_arguments['extra_test_args'] = json.dumps(
               extra_test_args + configured_args,)
+        elif k == 'target':
+          # A configuration that sets its own target (e.g. a non-Telemetry
+          # suite with a custom command) owns it. The web UI and the
+          # dashboard bisect, try and culprit verification paths send a
+          # target guessed from the bot and benchmark names, which would
+          # otherwise turn the job into a Telemetry run.
+          requested_target = new_arguments.get('target')
+          if requested_target and requested_target != v:
+            logging.info(
+                'Ignoring requested target "%s"; configuration "%s" sets '
+                'target "%s".', requested_target, configuration, v)
+          new_arguments['target'] = v
         else:
           new_arguments.setdefault(k, v)
 
