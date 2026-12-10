@@ -48,11 +48,17 @@ from flask import request, make_response
 
 def EditSiteConfigHandlerGet():
   """Renders the UI with the form."""
+  return_format = request.args.get('format')
+  if not utils.IsInternalUser():
+    msg = 'Only internal users can access this end-point.'
+    if return_format == 'json':
+      return make_response({'error': msg}, 403)
+    return request_handler.RequestHandlerRenderHtml(
+        'edit_site_config.html', {'error': msg}, status=403)
+
   key = request.args.get('key')
   if not key:
     return request_handler.RequestHandlerRenderHtml('edit_site_config.html', {})
-
-  return_format = request.args.get('format')
 
   value = stored_object.Get(key)
   external_value = namespaced_stored_object.GetExternal(key)

@@ -59,6 +59,37 @@ class EditSiteConfigTest(testing_common.TestCase):
     self.assertIn(b'XXXYYY', response.body)
     self.assertIn(b'XXXinternalYYY', response.body)
 
+  def testGet_AnonymousUser_Returns403(self):
+    self.UnsetCurrentUser()
+    stored_object.Set('service_account', 'SECRET_KEY')
+    response = self.testapp.get(
+        '/edit_site_config?key=service_account', status=403)
+    self.assertIn(b'Only internal users', response.body)
+    self.assertNotIn(b'SECRET_KEY', response.body)
+
+  def testGet_ExternalUser_Returns403(self):
+    self.SetCurrentUser('foo@chromium.org')
+    stored_object.Set('service_account', 'SECRET_KEY')
+    response = self.testapp.get(
+        '/edit_site_config?key=service_account', status=403)
+    self.assertIn(b'Only internal users', response.body)
+    self.assertNotIn(b'SECRET_KEY', response.body)
+
+  def testGet_ExternalUserJsonFormat_Returns403Json(self):
+    self.SetCurrentUser('foo@chromium.org')
+    stored_object.Set('service_account', 'SECRET_KEY')
+    response = self.testapp.get(
+        '/edit_site_config?key=service_account&format=json', status=403)
+    self.assertIn(b'Only internal users', response.body)
+    self.assertNotIn(b'SECRET_KEY', response.body)
+
+  def testGet_InternalUserJsonFormat_Returns200Json(self):
+    stored_object.Set('foo', 'XXXYYY')
+    response = self.testapp.get('/edit_site_config?key=foo&format=json')
+    self.assertEqual(200, response.status_int)
+    self.assertEqual('foo', response.json['key'])
+    self.assertIn('XXXYYY', response.json['value'])
+
   def testPost_NoXsrfToken_ReturnsErrorStatus(self):
     self.testapp.post(
         '/edit_site_config', {
