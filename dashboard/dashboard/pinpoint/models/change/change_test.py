@@ -16,6 +16,8 @@ from dashboard.pinpoint.models.change import commit_test
 from dashboard.pinpoint.models.change import patch_test
 from dashboard.pinpoint import test
 
+_GERRIT_SERVER = 'https://codereview-review.googlesource.com'
+
 
 def Change(chromium=None,
            catapult=None,
@@ -45,8 +47,8 @@ class ChangeTest(test.TestCase):
     self.assertEqual(c, change.Change((base_commit, dep), patch_test.Patch()))
     string = 'chromium@aaa7336 catapult@e0a2efb + abc123'
     id_string = ('catapult@e0a2efbb3d1a81aac3c90041eefec24f066d26ba '
-                 'chromium@aaa7336c821888839f759c6c0a36b56c + '
-                 'https://codereview.com/repo~branch~id/abc123')
+                 'chromium@aaa7336c821888839f759c6c0a36b56c + ' +
+                 _GERRIT_SERVER + '/repo~branch~id/abc123')
     self.assertEqual(str(c), string)
     self.assertEqual(c.id_string, id_string)
     self.assertEqual(c.base_commit, base_commit)
@@ -66,8 +68,8 @@ class ChangeTest(test.TestCase):
         c, change.Change((base_commit, dep), patch_test.Patch(), variant=1))
     string = 'chromium@aaa7336 catapult@e0a2efb + abc123 (Variant: 1)'
     id_string = ('catapult@e0a2efbb3d1a81aac3c90041eefec24f066d26ba '
-                 'chromium@aaa7336c821888839f759c6c0a36b56c + '
-                 'https://codereview.com/repo~branch~id/abc123')
+                 'chromium@aaa7336c821888839f759c6c0a36b56c + ' +
+                 _GERRIT_SERVER + '/repo~branch~id/abc123')
     self.assertEqual(str(c), string)
     self.assertEqual(c.id_string, id_string)
     self.assertEqual(c.base_commit, base_commit)
@@ -117,12 +119,12 @@ class ChangeTest(test.TestCase):
                 'subject':
                     'Subject.',
                 'review_url':
-                    'https://foo.bar/+/123456',
+                    'https://cr-review.googlesource.com/+/123456',
                 'change_id':
                     'If32lalatdfg325simon8943washere98j589',
                 'message':
                     'Subject.\n\nCommit message.\n'
-                    'Reviewed-on: https://foo.bar/+/123456\n'
+                    'Reviewed-on: https://cr-review.googlesource.com/+/123456\n'
                     'Change-Id: If32lalatdfg325simon8943washere98j589\n'
                     'Cr-Commit-Position: refs/heads/master@{#123456}',
             },
@@ -144,12 +146,12 @@ class ChangeTest(test.TestCase):
                 'subject':
                     'Subject.',
                 'review_url':
-                    'https://foo.bar/+/123456',
+                    'https://cr-review.googlesource.com/+/123456',
                 'change_id':
                     'If32lalatdfg325simon8943washere98j589',
                 'message':
                     'Subject.\n\nCommit message.\n'
-                    'Reviewed-on: https://foo.bar/+/123456\n'
+                    'Reviewed-on: https://cr-review.googlesource.com/+/123456\n'
                     'Change-Id: If32lalatdfg325simon8943washere98j589\n'
                     'Cr-Commit-Position: refs/heads/master@{#123456}',
             },
@@ -158,9 +160,9 @@ class ChangeTest(test.TestCase):
             'author': 'author@codereview.com',
             'change': 'repo~branch~id',
             'revision': 'abc123',
-            'server': 'https://codereview.com',
+            'server': _GERRIT_SERVER,
             'created': '2018-02-01T23:46:56',
-            'url': 'https://codereview.com/c/project/name/+/567890/5',
+            'url': _GERRIT_SERVER + '/c/project/name/+/567890/5',
             'subject': 'Patch subject.',
             'message': 'Subject\n\nCommit message.\n'
                        'Change-Id: I0123456789abcdef',
@@ -193,12 +195,12 @@ class ChangeTest(test.TestCase):
             'subject':
                 'Subject.',
             'review_url':
-                'https://foo.bar/+/123456',
+                'https://cr-review.googlesource.com/+/123456',
             'change_id':
                 'If32lalatdfg325simon8943washere98j589',
             'message':
                 'Subject.\n\nCommit message.\n'
-                'Reviewed-on: https://foo.bar/+/123456\n'
+                'Reviewed-on: https://cr-review.googlesource.com/+/123456\n'
                 'Change-Id: If32lalatdfg325simon8943washere98j589\n'
                 'Cr-Commit-Position: refs/heads/master@{#123456}',
         },],
@@ -224,7 +226,7 @@ class ChangeTest(test.TestCase):
     self.assertEqual(c, Change(0))
 
   def testFromUrlPatch(self):
-    c = change.Change.FromUrl('https://codereview.com/c/repo/+/658277')
+    c = change.Change.FromUrl(_GERRIT_SERVER + '/c/repo/+/658277')
     self.assertEqual(c, Change(patch=True))
 
   def testFromDictWithJustOneCommit(self):
@@ -258,7 +260,7 @@ class ChangeTest(test.TestCase):
             },
         ),
         'patch': {
-            'server': 'https://codereview.com',
+            'server': _GERRIT_SERVER,
             'change': 'repo~branch~id',
             'revision': 'abc123',
         },

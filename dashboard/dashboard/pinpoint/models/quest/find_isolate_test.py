@@ -18,6 +18,8 @@ from dashboard.pinpoint.models.change import change_test
 from dashboard.pinpoint.models.quest import find_isolate
 import six
 
+_GERRIT_SERVER = 'https://codereview-review.googlesource.com'
+
 FakeJob = collections.namedtuple('Job',
                                  ['job_id', 'url', 'comparison_mode', 'user', 'tags'])
 
@@ -271,7 +273,7 @@ class BuildTest(_FindIsolateExecutionTest):
     self.assertFalse(execution.completed)
     put.assert_called_once_with(
         find_isolate.BUCKET, [
-            'buildset:patch/gerrit/codereview.com/567890/5',
+            'buildset:patch/gerrit/codereview-review.googlesource.com/567890/5',
             'buildset:commit/gitiles/chromium.googlesource.com/'
             'project/name/+/commit_123'
         ], {
@@ -284,7 +286,7 @@ class BuildTest(_FindIsolateExecutionTest):
                 },
                 'git_repo': test.CHROMIUM_URL,
                 'staging': False,
-                'patch_gerrit_url': 'https://codereview.com',
+                'patch_gerrit_url': _GERRIT_SERVER,
                 'patch_issue': 567890,
                 'patch_project': 'project/name',
                 'patch_ref': 'refs/changes/90/567890/5',
@@ -311,13 +313,11 @@ class BuildTest(_FindIsolateExecutionTest):
     self.assertFalse(execution.completed)
     put.assert_called_once_with(
         'luci.bucket', [
-            'buildset:patch/gerrit/codereview.com/567890/5',
+            'buildset:patch/gerrit/codereview-review.googlesource.com/567890/5',
             'buildset:commit/gitiles/chromium.googlesource.com/'
-            'project/name/+/commit_123',
-            'pinpoint_job_id:cafef00d',
+            'project/name/+/commit_123', 'pinpoint_job_id:cafef00d',
             'pinpoint_user:user@example.com',
-            'pinpoint_url:https://pinpoint/cafef00d',
-            'perf_on_cq:False'
+            'pinpoint_url:https://pinpoint/cafef00d', 'perf_on_cq:False'
         ], {
             'builder_name': 'Mac Builder',
             'properties': {
@@ -328,7 +328,7 @@ class BuildTest(_FindIsolateExecutionTest):
                 },
                 'git_repo': test.CHROMIUM_URL,
                 'staging': False,
-                'patch_gerrit_url': 'https://codereview.com',
+                'patch_gerrit_url': _GERRIT_SERVER,
                 'patch_issue': 567890,
                 'patch_project': 'project/name',
                 'patch_ref': 'refs/changes/90/567890/5',
@@ -564,7 +564,7 @@ class BuildTest(_FindIsolateExecutionTest):
                       'id': 'commit_888'
                   },
                   'gerritChanges': [{
-                      'host': 'codereview.com',
+                      'host': 'codereview-review.googlesource.com',
                       'change': '567890',
                       'patchset': '5'
                   }]
@@ -627,7 +627,7 @@ class BuildTest(_FindIsolateExecutionTest):
                       'id': 'commit_888'
                   },
                   'gerritChanges': [{
-                      'host': 'codereview.com',
+                      'host': 'codereview-review.googlesource.com',
                       'change': '567890',
                       'patchset': '1'  # Different patchset
                   }]

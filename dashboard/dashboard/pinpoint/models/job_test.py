@@ -1497,6 +1497,12 @@ class BugCommentTest(test.TestCase):
     self.assertTrue(
         j.exception_details['message'] in j.exception.splitlines()[-1])
 
+  @mock.patch('dashboard.services.request.Request')
+  def testUpdateGerritDeferred_InvalidServer(self, request):
+    with self.assertRaises(job.deferred.PermanentTaskFailure):
+      job._UpdateGerritDeferred('https://review.com', '123456', 'comment')
+    request.assert_not_called()
+
   @mock.patch('dashboard.services.gerrit_service.PostChangeComment')
   @mock.patch('dashboard.services.cabe_service.GetCabeAnalysis')
   def testCompletedUpdatesGerrit(self, get_cabe_analysis, post_change_comment):
@@ -1687,3 +1693,19 @@ class GetIterationCountTest(test.TestCase):
   def testOddAttemptCount(self):
     self.assertEqual(
         job.GetIterationCount(initial_attempt_count=5), 6)
+
+
+@mock.patch('dashboard.services.swarming.GetAliveBotsByDimensions',
+            mock.MagicMock(return_value=["a"]))
+class GetTryjobPatchTest(test.TestCase):
+
+  def testUntrustedExperimentPatchReturnsNone(self):
+    j = job.Job.New(
+        (), (),
+        comparison_mode='try',
+        arguments={
+            'base_git_hash': 'abc',
+            'end_git_hash': 'abc',
+            'experiment_patch': 'https://evil.example/c/foo/bar/+/123',
+        })
+    self.assertEqual(j.GetTryjobPatch(), (None, None))

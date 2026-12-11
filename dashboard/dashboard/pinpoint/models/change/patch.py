@@ -170,12 +170,15 @@ class GerritPatch(
       https://gerrit-review.googlesource.com/Documentation/rest-api-changes.html#ids
 
     Raises:
+      errors.BuildGerritURLInvalid: The URL has an unrecognized format or is
+        not on a Gerrit host (see gerrit_service.NormalizeServerUrl).
     """
     url_parts = urlparse.urlparse(url)
     server = urlparse.urlunsplit(
         (url_parts.scheme, url_parts.netloc, '', '', ''))
 
-    change_rev_match = re.match(r'^https.*\/\+\/(\d+)(?:\/(\d+))?\/?$', url)
+    change_rev_match = re.match(r'^https.*\/\+\/(\d+)(?:\/(\d+))?\/?$', url,
+                                re.IGNORECASE)
     change_match = re.match(r'^\/(\d+)\/?$', url_parts.path)
     redirector_match = re.match(r'^/c/(\d+)(?:\/(\d+))?\/?$', url_parts.path)
     if change_rev_match:
@@ -190,7 +193,10 @@ class GerritPatch(
     else:
       raise errors.BuildGerritURLInvalid(url)
 
-    server = server.replace('.git.corp.google.com', '.googlesource.com')
+    try:
+      server = gerrit_service.NormalizeServerUrl(server)
+    except ValueError as e:
+      raise errors.BuildGerritURLInvalid(url) from e
     return server, change, revision
 
   @classmethod
@@ -208,8 +214,10 @@ class GerritPatch(
 
     Raises:
       KeyError: The patch doesn't have the given revision.
+      ValueError: The server is not a Gerrit host (see
+        gerrit_service.NormalizeServerUrl).
     """
-    server = data['server']
+    server = gerrit_service.NormalizeServerUrl(data['server'])
     change = str(data['change']).strip()
     revision = data.get('revision')
 

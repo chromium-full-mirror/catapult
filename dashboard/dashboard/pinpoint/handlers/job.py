@@ -64,15 +64,15 @@ def GeminiAnalysisHandler(job_id):
         json.dumps({'error': 'Unknown job id: %s' % job_id}), 404)
 
   prompt_size_limit = request.args.get('limit')
+  kwargs = {}
   if prompt_size_limit:
     try:
-      analysis = job.GetGeminiAnalysis(prompt_size_limit=int(prompt_size_limit))
+      kwargs['prompt_size_limit'] = int(prompt_size_limit)
     except ValueError:
       return make_response(
           json.dumps({'error': 'Invalid limit value: %s' % prompt_size_limit}),
           400)
-  else:
-    analysis = job.GetGeminiAnalysis()
+  analysis = job.GetGeminiAnalysis(**kwargs)
 
   if analysis is None:
     return make_response(

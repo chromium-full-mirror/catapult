@@ -1470,7 +1470,7 @@ Create a Markdown table listing the affected metrics.
             self.job_id, host)
         return None, None
       return change, revision or 'current'
-    except (KeyError, ValueError):
+    except (KeyError, ValueError, errors.BuildGerritURLInvalid):
       return None, None
 
 
@@ -1482,7 +1482,13 @@ def _PostBugCommentDeferred(bug_id, *args, **kwargs):
 
 
 def _UpdateGerritDeferred(*args, **kwargs):
-  gerrit_service.PostChangeComment(*args, **kwargs)
+  try:
+    gerrit_service.PostChangeComment(*args, **kwargs)
+  except ValueError as e:
+    # The stored Gerrit server is not accepted (for example a job created
+    # before the server was validated). Retrying can't fix it.
+    logging.error('Not updating Gerrit: %s', e)
+    raise deferred.PermanentTaskFailure(str(e)) from e
 
 
 def GetJobTypeByName(name):

@@ -22,6 +22,7 @@ from dashboard.pinpoint.models import job as job_module
 from dashboard.pinpoint.models import quest as quest_module
 from dashboard.pinpoint.models.change import change_test
 
+_GERRIT_SERVER = 'https://codereview-review.googlesource.com'
 _JOB_URL_HOST = 'https://localhost:80'
 
 # All arguments must have string values.
@@ -167,16 +168,14 @@ class NewTest(_NewTest):
   def testComparisonModePerformance_ApplyPatch(self):
     request = dict(_BASE_REQUEST)
     request['comparison_mode'] = 'performance'
-    request['patch'] = 'https://lalala/c/foo/bar/+/123'
+    request['patch'] = _GERRIT_SERVER + '/c/foo/bar/+/123'
     response = self.Post('/api/new', request, status=200)
     job = job_module.JobFromId(json.loads(response.body)['jobId'])
     self.assertEqual(job.comparison_mode, 'performance')
-    self.assertEqual(
-        job.state._changes[0].id_string,
-        'chromium@1 + %s' % ('https://lalala/repo~branch~id/abc123',))
-    self.assertEqual(
-        job.state._changes[1].id_string,
-        'chromium@3 + %s' % ('https://lalala/repo~branch~id/abc123',))
+    self.assertEqual(job.state._changes[0].id_string,
+                     'chromium@1 + %s/repo~branch~id/abc123' % _GERRIT_SERVER)
+    self.assertEqual(job.state._changes[1].id_string,
+                     'chromium@3 + %s/repo~branch~id/abc123' % _GERRIT_SERVER)
 
   def testComparisonModeTry(self):
     request = dict(_BASE_REQUEST)
@@ -198,51 +197,46 @@ class NewTest(_NewTest):
   def testComparisonModeTry_ApplyPatch(self):
     request = dict(_BASE_REQUEST)
     request['comparison_mode'] = 'try'
-    request['patch'] = 'https://lalala/c/foo/bar/+/123'
+    request['patch'] = _GERRIT_SERVER + '/c/foo/bar/+/123'
     response = self.Post('/api/new', request, status=200)
     job = job_module.JobFromId(json.loads(response.body)['jobId'])
     self.assertEqual(job.comparison_mode, 'try')
     self.assertEqual(job.state._changes[0].id_string, 'chromium@3')
-    self.assertEqual(
-        job.state._changes[1].id_string,
-        'chromium@3 + %s' % ('https://lalala/repo~branch~id/abc123',))
+    self.assertEqual(job.state._changes[1].id_string,
+                     'chromium@3 + %s/repo~branch~id/abc123' % _GERRIT_SERVER)
 
   def testComparisonModeTry_InvalidPatch(self):
     request = dict(_BASE_REQUEST)
     request['comparison_mode'] = 'try'
-    request['patch'] = 'https://lalala/c/123/4'
+    request['patch'] = _GERRIT_SERVER + '/c/123/4'
     response = self.Post('/api/new', request, status=400)
     self.assertIn('error', json.loads(response.body))
 
   def testComparisonModeTry_ApplyBaseAndExperimentPatchLegacy(self):
     request = dict(_BASE_REQUEST)
     request['comparison_mode'] = 'try'
-    request['base_patch'] = 'https://lalala/c/foo/bar/+/122'
-    request['patch'] = 'https://lalala/c/foo/bar/+/123'
+    request['base_patch'] = _GERRIT_SERVER + '/c/foo/bar/+/122'
+    request['patch'] = _GERRIT_SERVER + '/c/foo/bar/+/123'
     response = self.Post('/api/new', request, status=200)
     job = job_module.JobFromId(json.loads(response.body)['jobId'])
     self.assertEqual(job.comparison_mode, 'try')
-    self.assertEqual(
-        job.state._changes[1].id_string,
-        'chromium@3 + %s' % ('https://lalala/repo~branch~id/abc123',))
-    self.assertEqual(
-        job.state._changes[0].id_string,
-        'chromium@3 + %s' % ('https://lalala/repo~branch~id/abc123',))
+    self.assertEqual(job.state._changes[1].id_string,
+                     'chromium@3 + %s/repo~branch~id/abc123' % _GERRIT_SERVER)
+    self.assertEqual(job.state._changes[0].id_string,
+                     'chromium@3 + %s/repo~branch~id/abc123' % _GERRIT_SERVER)
 
   def testComparisonModeTry_ApplyBaseAndExperimentPatch(self):
     request = dict(_BASE_REQUEST)
     request['comparison_mode'] = 'try'
-    request['base_patch'] = 'https://lalala/c/foo/bar/+/122'
-    request['experiment_patch'] = 'https://lalala/c/foo/bar/+/123'
+    request['base_patch'] = _GERRIT_SERVER + '/c/foo/bar/+/122'
+    request['experiment_patch'] = _GERRIT_SERVER + '/c/foo/bar/+/123'
     response = self.Post('/api/new', request, status=200)
     job = job_module.JobFromId(json.loads(response.body)['jobId'])
     self.assertEqual(job.comparison_mode, 'try')
-    self.assertEqual(
-        job.state._changes[1].id_string,
-        'chromium@3 + %s' % ('https://lalala/repo~branch~id/abc123',))
-    self.assertEqual(
-        job.state._changes[0].id_string,
-        'chromium@3 + %s' % ('https://lalala/repo~branch~id/abc123',))
+    self.assertEqual(job.state._changes[1].id_string,
+                     'chromium@3 + %s/repo~branch~id/abc123' % _GERRIT_SERVER)
+    self.assertEqual(job.state._changes[0].id_string,
+                     'chromium@3 + %s/repo~branch~id/abc123' % _GERRIT_SERVER)
 
   def testComparisonModeTry_BaseAndExpFlags(self):
     request = dict(_BASE_REQUEST)
@@ -335,13 +329,13 @@ class NewTest(_NewTest):
     request = dict(_BASE_REQUEST)
     request['comparison_mode'] = 'try'
     request['end_git_hash'] = '60061ec0de'
-    request['experiment_patch'] = 'https://lalala/c/foo/bar/+/123'
+    request['experiment_patch'] = _GERRIT_SERVER + '/c/foo/bar/+/123'
     response = self.Post('/api/new', request, status=200)
     job = job_module.JobFromId(json.loads(response.body)['jobId'])
     self.assertEqual(job.comparison_mode, 'try')
     self.assertEqual(
         job.state._changes[1].id_string,
-        'chromium@60061ec0de + %s' % ('https://lalala/repo~branch~id/abc123',))
+        'chromium@60061ec0de + %s/repo~branch~id/abc123' % _GERRIT_SERVER)
     self.assertEqual(job.state._changes[0].id_string, 'chromium@3')
 
   def testComparisonModeTry_MissingRequiredArgs(self):
@@ -372,16 +366,15 @@ class NewTest(_NewTest):
     request = dict(_BASE_REQUEST)
     request['comparison_mode'] = 'try'
     request['end_git_hash'] = 'f00d'
-    request['patch'] = 'https://lalala/c/foo/bar/+/123'
+    request['patch'] = _GERRIT_SERVER + '/c/foo/bar/+/123'
     response = self.Post('/api/new', request, status=200)
     job = job_module.JobFromId(json.loads(response.body)['jobId'])
     self.assertEqual(job.comparison_mode, 'try')
-    self.assertEqual(
-        job.state._changes[0].id_string,
-        'chromium@3 + %s' % ('https://lalala/repo~branch~id/abc123',))
+    self.assertEqual(job.state._changes[0].id_string,
+                     'chromium@3 + %s/repo~branch~id/abc123' % _GERRIT_SERVER)
     self.assertEqual(
         job.state._changes[1].id_string,
-        'chromium@f00d + %s' % ('https://lalala/repo~branch~id/abc123',))
+        'chromium@f00d + %s/repo~branch~id/abc123' % _GERRIT_SERVER)
 
   def testComparisonModeUnknown(self):
     request = dict(_BASE_REQUEST)
@@ -444,11 +437,11 @@ class NewTest(_NewTest):
 
   def testWithPatch(self):
     request = dict(_BASE_REQUEST)
-    request['patch'] = 'https://lalala/c/foo/bar/+/123'
+    request['patch'] = _GERRIT_SERVER + '/c/foo/bar/+/123'
 
     response = self.Post('/api/new', request, status=200)
     job = job_module.JobFromId(json.loads(response.body)['jobId'])
-    self.assertEqual('https://lalala', job.gerrit_server)
+    self.assertEqual(_GERRIT_SERVER, job.gerrit_server)
     self.assertEqual('repo~branch~id', job.gerrit_change_id)
 
   def testMissingTarget(self):
@@ -541,11 +534,40 @@ class NewTest(_NewTest):
 
   def testPin(self):
     request = dict(_BASE_REQUEST)
-    request['pin'] = 'https://codereview.com/c/foo/bar/+/123'
+    request['pin'] = _GERRIT_SERVER + '/c/foo/bar/+/123'
 
     response = self.Post('/api/new', request, status=200)
     job = job_module.JobFromId(json.loads(response.body)['jobId'])
     self.assertEqual(job.state._pin, change_test.Change(patch=True))
+
+  def testPin_UntrustedHost(self):
+    request = dict(_BASE_REQUEST)
+    request['pin'] = 'https://evil.example/c/foo/bar/+/123'
+    response = self.Post('/api/new', request, status=400)
+    self.assertIn('Invalid url: https://evil.example/c/foo/bar/+/123',
+                  json.loads(response.body)['error'])
+
+  def testPatch_UntrustedHost(self):
+    request = dict(_BASE_REQUEST)
+    request['patch'] = 'https://evil.example/c/foo/bar/+/123'
+    response = self.Post('/api/new', request, status=400)
+    self.assertIn('Invalid url: https://evil.example/c/foo/bar/+/123',
+                  json.loads(response.body)['error'])
+
+  def testChanges_UntrustedHost(self):
+    request = dict(_BASE_REQUEST)
+    request['changes'] = json.dumps([{
+        'commits': [{
+            'repository': 'chromium',
+            'git_hash': '1'
+        }],
+        'patch': {
+            'server': 'https://evil.example',
+            'change': 123
+        },
+    }])
+    response = self.Post('/api/new', request, status=400)
+    self.assertIn('Invalid Gerrit server', json.loads(response.body)['error'])
 
   def testValidTags(self):
     request = dict(_BASE_REQUEST)

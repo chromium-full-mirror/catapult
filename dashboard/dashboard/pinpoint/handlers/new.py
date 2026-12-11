@@ -535,7 +535,10 @@ def _GenerateQuests(arguments):
 def _ValidatePin(pin):
   if not pin:
     return None
-  return change.Change.FromData(pin)
+  try:
+    return change.Change.FromData(pin)
+  except errors.BuildGerritURLInvalid as e:
+    raise ValueError(str(e)) from e
 
 
 def _ValidateTags(tags):

@@ -93,3 +93,34 @@ class _SwarmingTest(unittest.TestCase):
         server + '/a/changes/672011/revisions/current/files/file%2Fpath/diff',
         use_auth=True,
         scope=gerrit_service.GERRIT_SCOPE)
+
+  def testUntrustedServer(self):
+    for server in ('https://evil.example',
+                   'http://chromium-review.googlesource.com',
+                   'https://chromium-review.googlesource.com@evil.example'):
+      with self.assertRaises(ValueError):
+        gerrit_service.GetChange(server, 672011)
+      with self.assertRaises(ValueError):
+        gerrit_service.PostChangeComment(server, 672011, 'comment')
+      with self.assertRaises(ValueError):
+        gerrit_service.GetCommitRevision(server, 672011, 'current')
+      with self.assertRaises(ValueError):
+        gerrit_service.GetFileList(server, 672011, 'current')
+      with self.assertRaises(ValueError):
+        gerrit_service.GetFileDiff(server, 672011, 'current', 'file')
+    self._request_json.assert_not_called()
+    self._request.assert_not_called()
+
+  def testNormalizeServerUrl(self):
+    self.assertEqual(
+        gerrit_service.NormalizeServerUrl(
+            'https://chromium-review.git.corp.google.com/'),
+        'https://chromium-review.googlesource.com')
+    self.assertEqual(
+        gerrit_service.NormalizeServerUrl(
+            'https://Chrome-Internal-Review.googlesource.com'),
+        'https://chrome-internal-review.googlesource.com')
+    # Non-ASCII hosts are rejected, not case-folded (KELVIN SIGN -> 'k').
+    with self.assertRaises(ValueError):
+      gerrit_service.NormalizeServerUrl(
+          'https://\u212aaa-review.googlesource.com')
