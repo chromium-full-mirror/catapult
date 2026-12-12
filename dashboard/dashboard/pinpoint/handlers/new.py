@@ -65,6 +65,22 @@ _NON_CHROME_TARGETS = ['v8']
 
 _ATTEMPT_COUNT_LIMIT = 150
 
+# When a request names a "user" other than the requester, _ValidateUser runs
+# two checks. A failed check always logs a [UserDelegation] warning. It rejects
+# the request with a 403 only when its flag below is True.
+#
+# TODO(b/410661720): Set _ENFORCE_USER_DELEGATION to True once the callers that
+# pass another user are in project-pinpoint-service-account-delegation-access
+# (the Perf-on-CQ builder service account, the Skia Perf service accounts, and
+# chromeperf@appspot.gserviceaccount.com after /pinpoint/new/* authenticates
+# its callers), and the check=requester_not_allowed_to_delegate warnings have
+# stopped. Set _ENFORCE_TRYJOB_USER_CHECK to True once the
+# check=user_not_tryjob_user warnings show that only illegitimate requests
+# fail it.
+_ENFORCE_TRYJOB_USER_CHECK = False
+_ENFORCE_USER_DELEGATION = False
+
+
 def _CheckUser():
   if utils.IsDevAppserver():
     return
@@ -101,6 +117,10 @@ def _CreateJob(req):
   # original request.
   _ValidateRequiredParams(original_arguments)
 
+  # The user triggering the job can be different from the underlying service
+  # account making the call to Pinpoint. Check this before anything else.
+  user = _ValidateUser(original_arguments.get('user'))
+
   arguments = _ArgumentsWithConfiguration(original_arguments)
   if not arguments.get('target'):
     arguments['target'] = GetIsolateTarget(
@@ -128,9 +148,6 @@ def _CreateJob(req):
   name = arguments.get('name')
   pin = _ValidatePin(arguments.get('pin'))
   tags = _ValidateTags(arguments.get('tags'))
-  # the user triggering the job can be different from the underlying service
-  # account making the call to Pinpoint
-  user = _ValidateUser(arguments.get('user'))
   changes = _ValidateChanges(comparison_mode, arguments)
 
   # If this is a try job, we assume it's higher priority than bisections, so
@@ -559,7 +576,40 @@ def _ValidateTags(tags):
 
 
 def _ValidateUser(user):
-  return user or utils.GetEmail()
+  """Returns the email to record as the user of the new job.
+
+  Without a "user" parameter, or when it names the requester (compared
+  case-insensitively), the job belongs to the requester. When it names someone
+  else, the named user must be a Pinpoint try job user and the requester must
+  be allowed to delegate. Each failed check logs a [UserDelegation] warning and
+  rejects the request with a 403 only when its _ENFORCE_* flag is True;
+  otherwise the job belongs to the named user. Unlike cancel.py, this never
+  falls back to the requester when the requester may not delegate.
+  """
+  requester = utils.GetEmail()
+  if not user:
+    return requester
+  if not isinstance(user, six.string_types):
+    raise ValueError('User must be a single email address.')
+  user = user.strip()
+  if not user or (requester and user.lower() == requester.lower()):
+    return requester
+  if utils.IsDevAppserver():
+    return user
+  if not utils.IsTryjobUser(user):
+    _UserDelegationCheckFailed('user_not_tryjob_user', requester, user,
+                               _ENFORCE_TRYJOB_USER_CHECK)
+  if not utils.IsAllowedToDelegate(requester):
+    _UserDelegationCheckFailed('requester_not_allowed_to_delegate', requester,
+                               user, _ENFORCE_USER_DELEGATION)
+  return user
+
+
+def _UserDelegationCheckFailed(check, requester, user, enforced):
+  logging.warning('[UserDelegation] check=%s requester=%s user=%s enforced=%s',
+                  check, requester, user, enforced)
+  if enforced:
+    raise api_request_handler.ForbiddenError()
 
 
 _REQUIRED_NON_EMPTY_PARAMS = {'benchmark'}

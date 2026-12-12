@@ -50,6 +50,9 @@ _CONFIGURATION_ARGUMENTS = {
 }
 
 
+_REAL_IS_TRYJOB_USER = utils.IsTryjobUser
+
+
 class _NewTest(test.TestCase):
 
   def setUp(self):
@@ -600,12 +603,145 @@ class NewTest(_NewTest):
     response = self.Post('/api/new', request, status=200)
     self.assertNotIn('error', json.loads(response.body))
 
+  @mock.patch.object(utils, 'IsAllowedToDelegate',
+                     mock.MagicMock(return_value=True))
   def testUserFromParams(self):
     request = dict(_BASE_REQUEST)
     request['user'] = 'foo@example.org'
     response = self.Post('/api/new', request, status=200)
     job = job_module.JobFromId(json.loads(response.body)['jobId'])
     self.assertEqual(job.user, 'foo@example.org')
+
+  @mock.patch.object(utils, 'IsAllowedToDelegate',
+                     mock.MagicMock(return_value=True))
+  def testUserFromParams_IsStrippedAndStoredAsGiven(self):
+    request = dict(_BASE_REQUEST)
+    request['user'] = ' Foo@Example.org '
+    response = self.Post('/api/new', request, status=200)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    self.assertEqual(job.user, 'Foo@Example.org')
+
+  def testUserFromParams_WhitespaceOnly(self):
+    request = dict(_BASE_REQUEST)
+    request['user'] = '   '
+    response = self.Post('/api/new', request, status=200)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    self.assertEqual(job.user, testing_common.INTERNAL_USER.email())
+
+  def _AssertUserDelegationLog(self, logs, check, enforced):
+    expected = '[UserDelegation] check=%s requester=%s user=%s enforced=%s' % (
+        check, testing_common.INTERNAL_USER.email(), 'foo@example.org',
+        enforced)
+    self.assertTrue(
+        any(line.endswith(expected) for line in logs.output), logs.output)
+
+  @mock.patch.object(new, '_ENFORCE_USER_DELEGATION', True)
+  @mock.patch.object(utils, 'IsAllowedToDelegate',
+                     mock.MagicMock(return_value=False))
+  def testUserFromParams_RequesterNotAllowedToDelegate_Enforced(self):
+    request = dict(_BASE_REQUEST)
+    request['user'] = 'foo@example.org'
+    with self.assertLogs(level='WARNING') as logs:
+      response = self.Post('/api/new', request, status=403)
+    self._AssertUserDelegationLog(logs, 'requester_not_allowed_to_delegate',
+                                  True)
+    self.assertIn('error', json.loads(response.body))
+    self.assertEqual(0, job_module.Job.query().count())
+
+  @mock.patch.object(new, '_ENFORCE_USER_DELEGATION', False)
+  @mock.patch.object(utils, 'IsAllowedToDelegate',
+                     mock.MagicMock(return_value=False))
+  def testUserFromParams_RequesterNotAllowedToDelegate_NotEnforced(self):
+    request = dict(_BASE_REQUEST)
+    request['user'] = 'foo@example.org'
+    with self.assertLogs(level='WARNING') as logs:
+      response = self.Post('/api/new', request, status=200)
+    self._AssertUserDelegationLog(logs, 'requester_not_allowed_to_delegate',
+                                  False)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    self.assertEqual(job.user, 'foo@example.org')
+
+  def _PostWithNamedUserNotTryjobUser(self, status, real_check=False):
+    request = dict(_BASE_REQUEST)
+    request['user'] = 'foo@example.org'
+
+    def IsTryjobUser(email=''):
+      if email != 'foo@example.org':
+        return True  # The requester.
+      return _REAL_IS_TRYJOB_USER(email) if real_check else False
+
+    # Patch here: the class-level IsTryjobUser mock would win over a method
+    # decorator.
+    with mock.patch.object(utils, 'IsTryjobUser',
+                           mock.MagicMock(side_effect=IsTryjobUser)):
+      with self.assertLogs(level='WARNING') as logs:
+        response = self.Post('/api/new', request, status=status)
+    return response, logs
+
+  @mock.patch.object(new, '_ENFORCE_TRYJOB_USER_CHECK', True)
+  @mock.patch.object(utils, 'IsAllowedToDelegate',
+                     mock.MagicMock(return_value=True))
+  def testUserFromParams_DelegatedUserNotTryjobUser_Enforced(self):
+    response, logs = self._PostWithNamedUserNotTryjobUser(403)
+    self._AssertUserDelegationLog(logs, 'user_not_tryjob_user', True)
+    self.assertIn('error', json.loads(response.body))
+    self.assertEqual(0, job_module.Job.query().count())
+
+  @mock.patch.object(new, '_ENFORCE_TRYJOB_USER_CHECK', False)
+  @mock.patch.object(utils, 'IsAllowedToDelegate',
+                     mock.MagicMock(return_value=True))
+  def testUserFromParams_DelegatedUserNotTryjobUser_NotEnforced(self):
+    response, logs = self._PostWithNamedUserNotTryjobUser(200)
+    self._AssertUserDelegationLog(logs, 'user_not_tryjob_user', False)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    self.assertEqual(job.user, 'foo@example.org')
+
+  @mock.patch.object(new, '_ENFORCE_TRYJOB_USER_CHECK', True)
+  @mock.patch.object(utils, 'IsAllowedToDelegate',
+                     mock.MagicMock(return_value=True))
+  @mock.patch.object(utils, 'IsGroupMember',
+                     mock.MagicMock(side_effect=utils.GroupMemberAuthFailed))
+  def testUserFromParams_MembershipCheckFails_Enforced(self):
+    response, logs = self._PostWithNamedUserNotTryjobUser(403, real_check=True)
+    self._AssertUserDelegationLog(logs, 'user_not_tryjob_user', True)
+    self.assertIn('error', json.loads(response.body))
+    self.assertEqual(0, job_module.Job.query().count())
+
+  @mock.patch.object(new, '_ENFORCE_TRYJOB_USER_CHECK', False)
+  @mock.patch.object(utils, 'IsAllowedToDelegate',
+                     mock.MagicMock(return_value=True))
+  @mock.patch.object(utils, 'IsGroupMember',
+                     mock.MagicMock(side_effect=utils.GroupMemberAuthFailed))
+  def testUserFromParams_MembershipCheckFails_NotEnforced(self):
+    response, logs = self._PostWithNamedUserNotTryjobUser(200, real_check=True)
+    self._AssertUserDelegationLog(logs, 'user_not_tryjob_user', False)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    self.assertEqual(job.user, 'foo@example.org')
+
+  def testUserFromParams_Repeated(self):
+    request = list(_BASE_REQUEST.items())
+    request += [('user', 'foo@example.org'), ('user', 'bar@example.org')]
+    response = self.Post('/api/new', request, status=400)
+    self.assertIn('error', json.loads(response.body))
+    self.assertEqual(0, job_module.Job.query().count())
+
+  @mock.patch.object(utils, 'IsAllowedToDelegate',
+                     mock.MagicMock(return_value=False))
+  def testUserFromParams_SameAsRequester(self):
+    request = dict(_BASE_REQUEST)
+    request['user'] = testing_common.INTERNAL_USER.email()
+    response = self.Post('/api/new', request, status=200)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    self.assertEqual(job.user, testing_common.INTERNAL_USER.email())
+
+  @mock.patch.object(utils, 'IsAllowedToDelegate',
+                     mock.MagicMock(return_value=False))
+  def testUserFromParams_SameAsRequesterDifferentCase(self):
+    request = dict(_BASE_REQUEST)
+    request['user'] = testing_common.INTERNAL_USER.email().upper()
+    response = self.Post('/api/new', request, status=200)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    self.assertEqual(job.user, testing_common.INTERNAL_USER.email())
 
   def testUserFromAuth(self):
     response = self.Post('/api/new', _BASE_REQUEST, status=200)
