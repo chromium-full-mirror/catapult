@@ -10,6 +10,7 @@ import json
 from unittest import mock
 
 from dashboard.pinpoint.models.change import commit
+from dashboard.pinpoint.models.change import repository
 from dashboard.pinpoint import test
 
 
@@ -34,3 +35,15 @@ class CommitTest(test.TestCase):
               mock.MagicMock(side_effect=KeyError('foo')))
   def testPost_Fail(self):
     self.testapp.post('/api/commit', status=400)
+
+  def testPost_UnknownRepositoryUrlIsNotRegistered(self):
+    url = 'https://chromium.googlesource.com/new/repo'
+    self.testapp.post(
+        '/api/commit?repository=%s&git_hash=HEAD' % url, status=400)
+    with self.assertRaises(KeyError):
+      repository.RepositoryUrl('repo')
+
+  def testPost_DisallowedStoredRepositoryUrlIsNotFetched(self):
+    repository.Repository(id='v8', urls=['https://example.com/v8']).put()
+    self.testapp.post('/api/commit?repository=v8&git_hash=HEAD', status=400)
+    self.commit_info.assert_not_called()

@@ -82,7 +82,9 @@ class TestCase(testing_common.TestCase):
     # Add repository mappings.
     repository.Repository(id='catapult', urls=[CATAPULT_URL]).put()
     repository.Repository(id='chromium', urls=[CHROMIUM_URL]).put()
-    repository.Repository(id='another_repo', urls=['https://another/url']).put()
+    repository.Repository(
+        id='another_repo',
+        urls=['https://chromium.googlesource.com/another/url']).put()
 
 
 def _CommitInfoStub(repository_url, git_hash, override=False):

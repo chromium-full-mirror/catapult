@@ -10,6 +10,7 @@ from unittest import mock
 import re
 
 from dashboard.pinpoint.models.change import commit
+from dashboard.pinpoint.models.change import repository as repository_module
 from dashboard.pinpoint import test
 
 
@@ -69,6 +70,20 @@ deps_os = {
         ('https://chromium.googlesource.com/v8/v8', 'c092edb'),
         ('https://webrtc.googlesource.com/src', 'deadbeef'),
     ))
+    self.assertEqual(Commit(0).Deps(), expected)
+
+  def testDepsSkipsDisallowedUrls(self):
+    self.file_contents.return_value = """
+deps = {
+  'src/v8': 'https://chromium.googlesource.com/v8/v8.git@c092edb',
+  'src/a': 'https://example.com/v8.git@1111111',
+  'src/b': 'http://chromium.googlesource.com/skia.git@2222222',
+  'src/c': 'https://chromium.googlesource.com:8443/catapult.git@3333333',
+}
+    """
+
+    expected = frozenset(
+        (('https://chromium.googlesource.com/v8/v8', 'c092edb'),))
     self.assertEqual(Commit(0).Deps(), expected)
 
   def testDepsNoVars(self):
@@ -223,13 +238,77 @@ deps = {
     self.assertEqual(Commit(0).AsDict(), expected)
 
   def testFromDepNewRepo(self):
-    dep = commit.Dep('https://new/repository/url.git', 'git_hash')
+    dep = commit.Dep('https://chromium.googlesource.com/new/repository/url.git',
+                     'git_hash')
     c = commit.Commit.FromDep(dep)
     self.assertEqual(c, commit.Commit('url', 'git_hash'))
+    self.assertEqual(
+        repository_module.RepositoryUrl('url'),
+        'https://chromium.googlesource.com/new/repository/url')
+
+  def testFromDepDisallowedHostDoesNotRemapRepository(self):
+    for url in ('https://example.com/chromium.git', 'https://example.com/new'):
+      self.assertIsNone(commit.Commit.FromDep(commit.Dep(url, 'commit_0')))
+
+    self.assertEqual(
+        repository_module.RepositoryUrl('chromium'), test.CHROMIUM_URL)
+    with self.assertRaises(KeyError):
+      repository_module.RepositoryUrl('new')
+
+  def testFromDepNameCollisionDoesNotRemapRepository(self):
+    dep = commit.Dep('https://skia.googlesource.com/other/chromium.git',
+                     'commit_0')
+    self.assertIsNone(commit.Commit.FromDep(dep))
+    self.assertEqual(
+        repository_module.RepositoryUrl('chromium'), test.CHROMIUM_URL)
 
   def testFromDepExistingRepo(self):
     c = commit.Commit.FromDep(commit.Dep(test.CHROMIUM_URL, 'commit_0'))
     self.assertEqual(c, Commit(0))
+
+  def testFromDepRejectsStoredDisallowedUrl(self):
+    repository_module.Repository(
+        id='evil', urls=['https://example.com/evil']).put()
+    self.assertIsNone(
+        commit.Commit.FromDep(
+            commit.Dep('https://example.com/evil', 'commit_0')))
+
+  def testFromDepTrailingSlashAndMixedCase(self):
+    dep = commit.Dep(
+        'https://Chromium.GoogleSource.com/external/github.com/googlevr/'
+        'cardboard/', 'commit_0')
+    c = commit.Commit.FromDep(dep)
+    self.assertEqual(c, commit.Commit('cardboard', 'commit_0'))
+    self.assertEqual(
+        repository_module.RepositoryUrl('cardboard'),
+        'https://chromium.googlesource.com/external/github.com/googlevr/'
+        'cardboard')
+
+  def testDepsNormalizesTrailingSlashAndCase(self):
+    self.file_contents.return_value = """
+vars = {
+  'chromium_git': 'HTTPS://Chromium.GoogleSource.com',
+}
+deps = {
+  'src/cardboard':
+    Var('chromium_git') + '/external/github.com/googlevr/cardboard/@c092edb',
+}
+    """
+    expected = frozenset(
+        (('https://chromium.googlesource.com/external/github.com/googlevr/'
+          'cardboard', 'c092edb'),))
+    self.assertEqual(Commit(0).Deps(), expected)
+
+  def testDepsSkipsLeadingDoubleSlash(self):
+    self.file_contents.return_value = """
+vars = {
+  'chromium_git': 'https://chromium.googlesource.com',
+}
+deps = {
+  'src/v8': Var('chromium_git') + '//v8/v8@c092edb',
+}
+    """
+    self.assertEqual(Commit(0).Deps(), frozenset())
 
   def testFromDataUrl(self):
     c = commit.Commit.FromData(test.CHROMIUM_URL + '/+/commit_0')

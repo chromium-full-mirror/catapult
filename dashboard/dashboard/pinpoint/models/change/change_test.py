@@ -14,6 +14,7 @@ from dashboard.pinpoint.models.change import change
 from dashboard.pinpoint.models.change import commit
 from dashboard.pinpoint.models.change import commit_test
 from dashboard.pinpoint.models.change import patch_test
+from dashboard.pinpoint.models.change import repository
 from dashboard.pinpoint import test
 
 _GERRIT_SERVER = 'https://codereview-review.googlesource.com'
@@ -387,3 +388,25 @@ class MidpointTest(test.TestCase):
   def testAdjacentWithDepsRollAndDepAlreadyOverridden(self):
     midpoint = change.Change.Midpoint(Change(4), Change(5, catapult=4))
     self.assertEqual(midpoint, Change(4, catapult=2))
+
+  def testAdjacentWithDepsRollDoesNotRemapRepositories(self):
+
+    def _FileContents(repository_url, git_hash, path):
+      del path
+      if repository_url != test.CHROMIUM_URL:
+        return 'deps = {}'
+      if int(git_hash.split('_')[1]) <= 4:
+        return 'deps = {"chromium/catapult": "%s@commit_0"}' % (
+            test.CATAPULT_URL)
+      return (
+          'deps = {\n'
+          '  "chromium/catapult": "%s@commit_9",\n'
+          '  "a": "https://example.com/catapult.git@commit_1",\n'
+          '  "b": "https://skia.googlesource.com/x/chromium.git@commit_1",\n'
+          '}' % test.CATAPULT_URL)
+
+    self.file_contents.side_effect = _FileContents
+    midpoint = change.Change.Midpoint(Change(4), Change(5))
+    self.assertEqual(midpoint, Change(4, catapult=4))
+    self.assertEqual(repository.RepositoryUrl('catapult'), test.CATAPULT_URL)
+    self.assertEqual(repository.RepositoryUrl('chromium'), test.CHROMIUM_URL)

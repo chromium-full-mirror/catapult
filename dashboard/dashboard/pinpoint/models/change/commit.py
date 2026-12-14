@@ -163,8 +163,11 @@ class Commit(
         raise NotImplementedError('Unknown DEP format: ' + dep_string)
 
       repository_url, dep_git_hash = dep_string_parts
-      if repository_url.endswith('.git'):
-        repository_url = repository_url[:-4]
+      repository_url = repository_module.NormalizeRepositoryUrl(repository_url)
+      if not repository_module.IsAllowedRepositoryUrl(repository_url):
+        logging.warning('Skipping DEPS entry with disallowed URL in %s@%s: %s',
+                        self.repository_url, git_hash, repository_url)
+        continue
       commits.append(Dep(repository_url, dep_git_hash.strip()))
 
     return frozenset(commits)
@@ -197,9 +200,11 @@ class Commit(
   def FromDep(cls, dep):
     """Create a Commit from a Dep namedtuple as returned by Deps().
 
-    If the repository url is unknown, it will be added to the local datastore.
+    If the repository url is unknown and allowed, it will be added to the local
+    datastore. An existing repository is never remapped to a new URL.
 
-    If the repository is on the exclusion list returns None.
+    If the repository URL is not allowed, its short name is already used by
+    another URL, or the repository is on the exclusion list, returns None.
 
     Arguments:
       dep: A Dep namedtuple.
@@ -207,8 +212,12 @@ class Commit(
     Returns:
       A Commit or None.
     """
-    repository = repository_module.RepositoryName(
-        dep.repository_url, add_if_missing=True)
+    try:
+      repository = repository_module.RepositoryName(
+          dep.repository_url, add_if_missing=True)
+    except (repository_module.RepositoryNameCollisionError, ValueError) as e:
+      logging.warning('Skipping DEPS entry %s: %s', dep.repository_url, e)
+      return None
     if repository in utils.GetRepositoryExclusions():
       return None
     commit = cls(repository, str(dep.git_hash).strip())
