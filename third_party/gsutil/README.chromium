@@ -2,7 +2,7 @@ Name: gsutil
 URL: https://github.com/GoogleCloudPlatform/gsutil
 Version: 5.36
 Revision: c1e99521cebd61bab214b67a00372051cb01fb7b
-Update Mechanism: Manual
+Update Mechanism: Static (https://crbug.com/597195127)
 License: Apache-2.0
 License File: LICENSE
 Security Critical: no

@@ -5,7 +5,7 @@ License: MIT
 License File: LICENSE
 Security Critical: no
 Shipped: no
-Update Mechanism: Manual
+Update Mechanism: Static (https://crbug.com/597188760)
 
 Description:
 Beautiful Soup is a library that makes it easy to scrape information

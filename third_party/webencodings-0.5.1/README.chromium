@@ -5,7 +5,7 @@ License: BSD-3-Clause
 License File: LICENSE
 Security Critical: no
 Shipped: no
-Update Mechanism: Manual
+Update Mechanism: Static (https://crbug.com/597188582)
 
 Description:
 This is a Python implementation of the WHATWG Encoding standard.

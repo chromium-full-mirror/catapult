@@ -3,7 +3,7 @@ Short Name: gl-matrix
 URL: https://github.com/toji/gl-matrix
 Version: 2.3.1
 Revision: 8fc4869031e4ab1daf771e5206c2578e044cf495
-Update Mechanism: Manual
+Update Mechanism: Static (https://crbug.com/590340163)
 Date: 2015-06-17
 License: MIT
 License File: LICENSE.md
