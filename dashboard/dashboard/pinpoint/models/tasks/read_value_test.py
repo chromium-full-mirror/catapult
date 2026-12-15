@@ -75,7 +75,7 @@ class EvaluatorTest(test.TestCase):
                                 'git_hash': 'aaaaaaa',
                             }]
                         })),
-                    swarming_server='some_server',
+                    swarming_server='https://chromium-swarm.appspot.com',
                     dimensions=[],
                     extra_args=[],
                     attempts=10),

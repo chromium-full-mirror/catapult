@@ -15,8 +15,10 @@ from dashboard.pinpoint.models.quest import run_performance_test
 from dashboard.pinpoint.models.quest import run_telemetry_test
 from dashboard.pinpoint.models.quest import run_test_test
 
+_SERVER = run_test_test.SERVER
+
 _BASE_ARGUMENTS = {
-    'swarming_server': 'server',
+    'swarming_server': _SERVER,
     'dimensions': run_test_test.DIMENSIONS,
     'benchmark': 'speedometer',
     'browser': 'release',
@@ -44,7 +46,7 @@ _BASE_SWARMING_TAGS = {}
 class StartTest(unittest.TestCase):
 
   def testStart(self):
-    quest = run_telemetry_test.RunTelemetryTest('server',
+    quest = run_telemetry_test.RunTelemetryTest(_SERVER,
                                                 run_test_test.DIMENSIONS,
                                                 ['arg'], _BASE_SWARMING_TAGS,
                                                 _TELEMETRY_COMMAND,
@@ -258,7 +260,7 @@ class FromDictTest(unittest.TestCase):
   def testMinimumArguments(self):
     quest = run_telemetry_test.RunTelemetryTest.FromDict(_BASE_ARGUMENTS)
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, _BASE_EXTRA_ARGS,
+        _SERVER, run_test_test.DIMENSIONS, _BASE_EXTRA_ARGS,
         _BASE_SWARMING_TAGS, _TELEMETRY_COMMAND, 'out/Release')
     self.assertEqual(quest, expected)
 
@@ -281,7 +283,7 @@ class FromDictTest(unittest.TestCase):
         'release',
     ] + _COMBINED_DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, _BASE_SWARMING_TAGS,
+        _SERVER, run_test_test.DIMENSIONS, extra_args, _BASE_SWARMING_TAGS,
         _TELEMETRY_COMMAND, 'out/Release')
     self.assertEqual(quest, expected)
 
@@ -312,7 +314,7 @@ class FromDictTest(unittest.TestCase):
         'android-webview',
     ] + _COMBINED_DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, _BASE_SWARMING_TAGS,
+        _SERVER, run_test_test.DIMENSIONS, extra_args, _BASE_SWARMING_TAGS,
         _TELEMETRY_COMMAND, 'out/Release')
     self.assertEqual(quest, expected)
 
@@ -327,7 +329,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, _BASE_SWARMING_TAGS,
+        _SERVER, run_test_test.DIMENSIONS, extra_args, _BASE_SWARMING_TAGS,
         _TELEMETRY_COMMAND[:-1] + ['../../third_party/crossbench/cb.py'],
         'out/Release')
     self.assertEqual(quest, expected)
@@ -348,7 +350,7 @@ class FromDictTest(unittest.TestCase):
             '--browser=release',
         ] + run_performance_test._DEFAULT_EXTRA_ARGS
         expected = run_telemetry_test.RunTelemetryTest(
-            'server', run_test_test.DIMENSIONS, extra_args, {
+            _SERVER, run_test_test.DIMENSIONS, extra_args, {
                 'benchmark': benchmark,
                 'hasfilter': '1',
                 'storyfilter': 'default',
@@ -367,7 +369,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, {
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
             'benchmark': 'notification.embedder.crossbench',
             'hasfilter': '0'
         }, _TELEMETRY_COMMAND[:-1] + ['../../third_party/crossbench/cb.py'],
@@ -390,11 +392,11 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args,
-        {'benchmark': 'speedometer3.crossbench',
-         'hasfilter': '1',
-         'storyfilter': 'default'},
-        _TELEMETRY_COMMAND[:-1] + ['../../third_party/crossbench/cb.py'],
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
+            'benchmark': 'speedometer3.crossbench',
+            'hasfilter': '1',
+            'storyfilter': 'default'
+        }, _TELEMETRY_COMMAND[:-1] + ['../../third_party/crossbench/cb.py'],
         'out/Release')
     self.assertEqual(quest, expected)
 
@@ -414,11 +416,11 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args,
-        {'benchmark': 'web_power.crossbench',
-         'hasfilter': '1',
-         'storyfilter': 'web-power-page-load-cnn'},
-        _TELEMETRY_COMMAND[:-1] + ['../../third_party/crossbench/cb.py'],
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
+            'benchmark': 'web_power.crossbench',
+            'hasfilter': '1',
+            'storyfilter': 'web-power-page-load-cnn'
+        }, _TELEMETRY_COMMAND[:-1] + ['../../third_party/crossbench/cb.py'],
         'out/Release')
     self.assertEqual(quest, expected)
 
@@ -447,7 +449,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, {
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
             'benchmark': 'embedder.crossbench',
             'hasfilter': '1',
             'storyfilter': 'agsa-simple',
@@ -475,7 +477,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, {
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
             'benchmark': 'gma.embedder.crossbench',
             'hasfilter': '1',
             'storyfilter': 'gma-test-app-init-and-load-interstitial-again',
@@ -504,7 +506,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, {
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
             'benchmark': 'shell.embedder.crossbench',
             'hasfilter': '1',
             'storyfilter': 'staggered-wv-startup',
@@ -532,7 +534,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, {
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
             'benchmark': 'notification.embedder.crossbench',
             'hasfilter': '1',
             'storyfilter': 'agsa-notification',
@@ -558,7 +560,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, {
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
             'benchmark': 'js_bridge.embedder.crossbench',
             'hasfilter': '0',
         }, _TELEMETRY_COMMAND[:-1] + ['../../third_party/crossbench/cb.py'],
@@ -578,7 +580,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, {
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
             'benchmark': 'js_bridge.embedder.crossbench',
             'hasfilter': '1',
             'storyfilter': 'js-bridge-memory',
@@ -604,7 +606,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, {
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
             'benchmark': 'p90.embedder.crossbench',
             'hasfilter': '0',
         }, _TELEMETRY_COMMAND[:-1] + ['../../third_party/crossbench/cb.py'],
@@ -624,7 +626,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, {
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
             'benchmark': 'p90.embedder.crossbench',
             'hasfilter': '1',
             'storyfilter': 'agsa-simple',
@@ -653,7 +655,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, {
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
             'benchmark': 'browser_startup.crossbench',
             'hasfilter': '1',
             'storyfilter': 'newtab_startup',
@@ -673,7 +675,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, {
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
             'benchmark': 'scrolling.crossbench',
             'hasfilter': '1',
             'storyfilter': 'default',
@@ -694,7 +696,7 @@ class FromDictTest(unittest.TestCase):
         '--browser=release',
     ] + run_performance_test._DEFAULT_EXTRA_ARGS
     expected = run_telemetry_test.RunTelemetryTest(
-        'server', run_test_test.DIMENSIONS, extra_args, {
+        _SERVER, run_test_test.DIMENSIONS, extra_args, {
             'benchmark': 'scrolling.crossbench',
             'hasfilter': '1',
             'storyfilter': 'web-power-scroll-cnn',

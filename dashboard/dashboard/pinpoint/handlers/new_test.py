@@ -71,11 +71,22 @@ class _NewTest(test.TestCase):
         'command': ['luci-auth', 'context', '--', 'bin/run_custom_perf_tests'],
         'relative_cwd': 'out/shared-Release',
     })
+    config_with_task_fields = _CONFIGURATION_ARGUMENTS.copy()
+    config_with_task_fields.update({
+        'cipd_input': '{"packages": [{"packageName": "pkg", "version": "v"}]}',
+        'caches': '[{"name": "xcode", "path": "Xcode.app"}]',
+        'command': ['run', 'test'],
+        'relative_cwd': 'out/Configured',
+    })
+    config_with_bad_server = _CONFIGURATION_ARGUMENTS.copy()
+    config_with_bad_server['swarming_server'] = 'https://example.com'
     stored_object.Set(
         key, {
             'chromium-rel-mac11-pro': _CONFIGURATION_ARGUMENTS,
             'test-config-with-args': config_with_args,
             'test-config-with-target': config_with_target,
+            'test-config-with-task-fields': config_with_task_fields,
+            'test-config-with-bad-server': config_with_bad_server,
             'test-config-alias': {
                 'alias': 'test-config-with-target'
             },
@@ -129,13 +140,14 @@ class NewTest(_NewTest):
     request = dict(_BASE_REQUEST)
     request.update(_CONFIGURATION_ARGUMENTS)
     del request['configuration']
-    response = self.Post('/api/new', request, status=200)
-    result = json.loads(response.body)
-    self.assertIn('jobId', result)
-    job = job_module.JobFromId(json.loads(response.body)['jobId'])
-    self.assertIsNotNone(job.batch_id)
-    self.assertEqual(result['jobUrl'],
-                     _JOB_URL_HOST + '/job/%s' % result['jobId'])
+    request['quests'] = 'FindIsolate,RunGTest'
+    request['command'] = '["echo", "hello"]'
+    with mock.patch('dashboard.services.swarming.GetAliveBotsByDimensions',
+                    mock.MagicMock(return_value=['a'])) as get_alive_bots:
+      response = self.Post('/api/new', request, status=400)
+    self.assertIn('error', json.loads(response.body))
+    get_alive_bots.assert_not_called()
+    self.assertEqual(job_module.Job.query().fetch(), [])
 
   def testBadConfiguration(self):
     request = dict(_BASE_REQUEST)
@@ -820,13 +832,104 @@ class NewTest(_NewTest):
   def testVrQuest(self):
     request = dict(_BASE_REQUEST)
     request['target'] = 'vr_perf_tests'
-    configuration = dict(_CONFIGURATION_ARGUMENTS)
-    configuration['browser'] = 'android-chromium-bundle'
-    request.update(configuration)
-    del request['configuration']
+    request['browser'] = 'android-chromium-bundle'
     response = self.Post('/api/new', request, status=200)
     job = job_module.JobFromId(json.loads(response.body)['jobId'])
     self.assertEqual(len(job.state._quests), 3)
     self.assertIsInstance(job.state._quests[0], quest_module.FindIsolate)
     self.assertIsInstance(job.state._quests[1], quest_module.RunVrTelemetryTest)
     self.assertIsInstance(job.state._quests[2], quest_module.ReadValue)
+
+  def testSwarmingServerComesFromConfiguration(self):
+    request = dict(_BASE_REQUEST)
+    request['swarming_server'] = 'https://example.com'
+    # A context manager, because the class-level patch would win over a
+    # method decorator.
+    with mock.patch('dashboard.services.swarming.GetAliveBotsByDimensions',
+                    mock.MagicMock(return_value=['a'])) as get_alive_bots:
+      response = self.Post('/api/new', request, status=200)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    self.assertEqual(job.state._quests[1]._swarming_server,
+                     'https://chromium-swarm.appspot.com')
+    get_alive_bots.assert_called_once_with(
+        _CONFIGURATION_ARGUMENTS['dimensions'],
+        'https://chromium-swarm.appspot.com')
+
+  def testSwarmingTaskOverridesComeFromConfiguration(self):
+    request = dict(_BASE_REQUEST)
+    request['quests'] = 'FindIsolate,RunGTest'
+    request['dimensions'] = '[{"key": "pool", "value": "other pool"}]'
+    request['cipd_input'] = '{"packages": []}'
+    request['caches'] = '[{"name": "cache", "path": "path"}]'
+    request['command'] = '["echo", "hello"]'
+    request['relative_cwd'] = 'out/Other'
+    response = self.Post('/api/new', request, status=200)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    quest = job.state._quests[1]
+    self.assertIsInstance(quest, quest_module.RunGTest)
+    self.assertEqual(quest._dimensions, [{'key': 'pool', 'value': 'cool pool'}])
+    self.assertIsNone(quest._cipd_input)
+    self.assertIsNone(quest._caches)
+    self.assertEqual(quest._command,
+                     ['luci-auth', 'context', '--', 'telemetry_perf_tests'])
+    self.assertEqual(quest._relative_cwd, 'out/Release')
+
+  def testSwarmingTaskFieldsFromConfigurationWin(self):
+    request = dict(_BASE_REQUEST)
+    request['configuration'] = 'test-config-with-task-fields'
+    request['quests'] = 'FindIsolate,RunGTest'
+    request['cipd_input'] = '{"packages": []}'
+    request['caches'] = '[]'
+    request['command'] = '["echo", "hello"]'
+    request['relative_cwd'] = 'out/Other'
+    response = self.Post('/api/new', request, status=200)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    quest = job.state._quests[1]
+    self.assertEqual(quest._cipd_input,
+                     {'packages': [{
+                         'packageName': 'pkg',
+                         'version': 'v'
+                     }]})
+    self.assertEqual(quest._caches, [{'name': 'xcode', 'path': 'Xcode.app'}])
+    self.assertEqual(quest._command, ['run', 'test'])
+    self.assertEqual(quest._relative_cwd, 'out/Configured')
+
+  def testStoredJobArgumentsDropConfigurationOnlyFields(self):
+    request = dict(_BASE_REQUEST)
+    request['swarming_server'] = 'https://example.com'
+    request['command'] = '["echo", "hello"]'
+    response = self.Post('/api/new', request, status=200)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    self.assertNotIn('swarming_server', job.arguments)
+    self.assertNotIn('command', job.arguments)
+    self.assertEqual(job.arguments['configuration'], 'chromium-rel-mac11-pro')
+    self.assertEqual(job.arguments['benchmark'], 'speedometer')
+
+  def testUnsupportedSwarmingServerInConfiguration(self):
+    for quests in ('FindIsolate,RunTelemetryTest', 'FindIsolate'):
+      with self.subTest(quests=quests):
+        request = dict(_BASE_REQUEST)
+        request['configuration'] = 'test-config-with-bad-server'
+        request['quests'] = quests
+        with mock.patch('dashboard.services.swarming.GetAliveBotsByDimensions',
+                        mock.MagicMock(return_value=['a'])) as get_alive_bots:
+          response = self.Post('/api/new', request, status=400)
+        self.assertIn('error', json.loads(response.body))
+        get_alive_bots.assert_not_called()
+
+  def testArgumentsWithoutConfigurationDropSwarmingTaskFields(self):
+    # /api/job also goes through this merge, with or without a configuration.
+    arguments = {
+        'benchmark': 'speedometer',
+        'swarming_server': 'https://chrome-swarming.appspot.com',
+        'dimensions': '[{"key": "pool", "value": "other pool"}]',
+        'cipd_input': '{"packages": []}',
+        'caches': '[]',
+        'command': '["echo", "hello"]',
+        'relative_cwd': 'out/Other',
+    }
+    result = new._ArgumentsWithConfiguration(arguments)
+    for k in ('swarming_server', 'dimensions', 'cipd_input', 'caches',
+              'command', 'relative_cwd'):
+      self.assertNotIn(k, result)
+    self.assertEqual(result['benchmark'], 'speedometer')

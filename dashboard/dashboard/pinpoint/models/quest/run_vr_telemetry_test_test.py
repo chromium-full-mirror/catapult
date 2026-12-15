@@ -13,8 +13,10 @@ from dashboard.pinpoint.models.quest import run_telemetry_test
 from dashboard.pinpoint.models.quest import run_vr_telemetry_test
 from dashboard.pinpoint.models.quest import run_test_test
 
+_SERVER = run_test_test.SERVER
+
 _BASE_ARGUMENTS = {
-    'swarming_server': 'server',
+    'swarming_server': _SERVER,
     'dimensions': run_test_test.DIMENSIONS,
     'browser': 'android-chromium-bundle',
 }
@@ -69,7 +71,7 @@ class AndroidFromDictTest(unittest.TestCase):
     quest = run_vr_telemetry_test.RunVrTelemetryTest.FromDict(
         _CARDBOARD_ARGUMENTS)
     expected = run_vr_telemetry_test.RunVrTelemetryTest(
-        'server', run_test_test.DIMENSIONS, _CARDBOARD_EXTRA_ARGS,
+        _SERVER, run_test_test.DIMENSIONS, _CARDBOARD_EXTRA_ARGS,
         _BASE_SWARMING_TAGS, _TELEMETRY_COMMAND, 'out/Release')
     self.assertEqual(quest, expected)
 
@@ -77,13 +79,13 @@ class AndroidFromDictTest(unittest.TestCase):
     quest = run_vr_telemetry_test.RunVrTelemetryTest.FromDict(
         _BROWSING_ARGUMENTS)
     expected = run_vr_telemetry_test.RunVrTelemetryTest(
-        'server', run_test_test.DIMENSIONS, _BROWSING_EXTRA_ARGS,
+        _SERVER, run_test_test.DIMENSIONS, _BROWSING_EXTRA_ARGS,
         _BASE_SWARMING_TAGS, _TELEMETRY_COMMAND, 'out/Release')
     self.assertEqual(quest, expected)
 
 
 _BASE_WINDOWS_ARGUMENTS = {
-    'swarming_server': 'server',
+    'swarming_server': _SERVER,
     'dimensions': run_test_test.DIMENSIONS,
     'browser': 'release',
     'benchmark': 'xr.webxr.static',
@@ -105,7 +107,7 @@ class WindowsFromDictTest(unittest.TestCase):
     quest = run_vr_telemetry_test.RunVrTelemetryTest.FromDict(
         _BASE_WINDOWS_ARGUMENTS)
     expected = run_vr_telemetry_test.RunVrTelemetryTest(
-        'server', run_test_test.DIMENSIONS, _WINDOWS_EXTRA_ARGS,
+        _SERVER, run_test_test.DIMENSIONS, _WINDOWS_EXTRA_ARGS,
         _BASE_SWARMING_TAGS, _TELEMETRY_COMMAND, 'out/Release')
     self.assertEqual(quest, expected)
 

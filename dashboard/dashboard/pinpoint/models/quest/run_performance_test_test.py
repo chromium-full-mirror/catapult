@@ -11,8 +11,10 @@ import unittest
 from dashboard.pinpoint.models.quest import run_performance_test
 from dashboard.pinpoint.models.quest import run_test_test
 
+_SERVER = run_test_test.SERVER
+
 _BASE_ARGUMENTS = {
-    'swarming_server': 'server',
+    'swarming_server': _SERVER,
     'dimensions': run_test_test.DIMENSIONS,
 }
 
@@ -25,7 +27,7 @@ class FromDictTest(unittest.TestCase):
 
   def testMinimumArguments(self):
     quest = run_performance_test.RunPerformanceTest.FromDict(_BASE_ARGUMENTS)
-    expected = run_performance_test.RunPerformanceTest('server',
+    expected = run_performance_test.RunPerformanceTest(_SERVER,
                                                        run_test_test.DIMENSIONS,
                                                        _BASE_EXTRA_ARGS,
                                                        _BASE_SWARMING_TAGS,

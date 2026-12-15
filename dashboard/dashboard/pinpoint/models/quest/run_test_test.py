@@ -16,6 +16,8 @@ from dashboard.pinpoint.models.change import change
 from dashboard.pinpoint.models import errors
 from dashboard.pinpoint.models.quest import run_test
 
+SERVER = 'https://chromium-swarm.appspot.com'
+
 DIMENSIONS = [
     {
         'key': 'pool',
@@ -27,7 +29,7 @@ DIMENSIONS = [
     },
 ]
 _BASE_ARGUMENTS = {
-    'swarming_server': 'server',
+    'swarming_server': SERVER,
     'dimensions': DIMENSIONS,
 }
 
@@ -43,7 +45,7 @@ State = collections.namedtuple('State', ['attempt_count'])
 class StartTest(unittest.TestCase):
 
   def testStart(self):
-    quest = run_test.RunTest('server', DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
+    quest = run_test.RunTest(SERVER, DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
                              None, None)
     quest.PropagateJob(
         FakeJob('cafef00d', 'https://pinpoint/cafef00d', 'performance',
@@ -76,7 +78,7 @@ class FromDictTest(unittest.TestCase):
 
   def testMinimumArguments(self):
     quest = run_test.RunTest.FromDict(_BASE_ARGUMENTS)
-    expected = run_test.RunTest('server', DIMENSIONS, [], _BASE_SWARMING_TAGS,
+    expected = run_test.RunTest(SERVER, DIMENSIONS, [], _BASE_SWARMING_TAGS,
                                 None, None)
     self.assertEqual(quest, expected)
 
@@ -86,7 +88,7 @@ class FromDictTest(unittest.TestCase):
     quest = run_test.RunTest.FromDict(arguments)
 
     extra_args = ['--custom-arg', 'custom value']
-    expected = run_test.RunTest('server', DIMENSIONS, extra_args,
+    expected = run_test.RunTest(SERVER, DIMENSIONS, extra_args,
                                 _BASE_SWARMING_TAGS, None, None)
     self.assertEqual(quest, expected)
 
@@ -95,6 +97,41 @@ class FromDictTest(unittest.TestCase):
     del arguments['swarming_server']
     with self.assertRaises(TypeError):
       run_test.RunTest.FromDict(arguments)
+
+  def testAllowedSwarmingServers(self):
+    for server, canonical in (
+        ('https://chrome-swarming.appspot.com',
+         'https://chrome-swarming.appspot.com'),
+        ('https://chromium-swarm.appspot.com/',
+         'https://chromium-swarm.appspot.com'),
+        ('HTTPS://ChromeOS-Swarming.appspot.com',
+         'https://chromeos-swarming.appspot.com'),
+    ):
+      with self.subTest(server=server):
+        arguments = dict(_BASE_ARGUMENTS)
+        arguments['swarming_server'] = server
+        quest = run_test.RunTest.FromDict(arguments)
+        self.assertEqual(quest._swarming_server, canonical)
+
+  def testUnsupportedSwarmingServer(self):
+    for server in (
+        'chromium-swarm.appspot.com',
+        'https://example.com',
+        'http://chromium-swarm.appspot.com',
+        'https://chromium-swarm.appspot.com.example.com',
+        'https://chromium-swarm.appspot.com@example.com',
+        'https://user@chromium-swarm.appspot.com',
+        'https://chromium-swarm.appspot.com:8443',
+        'https://chromium-swarm.appspot.com/path',
+        'https://chromium-swarm.appspot.com?query',
+        'https://chromium-swarm.appspot.com#fragment',
+        '//chromium-swarm.appspot.com',
+    ):
+      with self.subTest(server=server):
+        arguments = dict(_BASE_ARGUMENTS)
+        arguments['swarming_server'] = server
+        with self.assertRaises(ValueError):
+          run_test.RunTest.FromDict(arguments)
 
   def testMissingDimensions(self):
     arguments = dict(_BASE_ARGUMENTS)
@@ -106,7 +143,7 @@ class FromDictTest(unittest.TestCase):
     arguments = dict(_BASE_ARGUMENTS)
     arguments['dimensions'] = json.dumps(DIMENSIONS)
     quest = run_test.RunTest.FromDict(arguments)
-    expected = run_test.RunTest('server', DIMENSIONS, [], _BASE_SWARMING_TAGS,
+    expected = run_test.RunTest(SERVER, DIMENSIONS, [], _BASE_SWARMING_TAGS,
                                 None, None)
     self.assertEqual(quest, expected)
 
@@ -122,7 +159,7 @@ class FromDictTest(unittest.TestCase):
     quest = run_test.RunTest.FromDict(arguments)
 
     extra_args = ['--custom-arg', 'custom value']
-    expected = run_test.RunTest('server', DIMENSIONS, extra_args,
+    expected = run_test.RunTest(SERVER, DIMENSIONS, extra_args,
                                 _BASE_SWARMING_TAGS, None, None)
     self.assertEqual(quest, expected)
 
@@ -141,7 +178,7 @@ class FromDictTest(unittest.TestCase):
     quest = run_test.RunTest.FromDict(arguments)
 
     expected = run_test.RunTest(
-        'server',
+        SERVER,
         DIMENSIONS, [],
         _BASE_SWARMING_TAGS,
         None,
@@ -167,7 +204,7 @@ class FromDictTest(unittest.TestCase):
     quest = run_test.RunTest.FromDict(arguments)
 
     expected = run_test.RunTest(
-        'server',
+        SERVER,
         DIMENSIONS, [],
         _BASE_SWARMING_TAGS,
         None,
@@ -239,7 +276,7 @@ class RunTestFullTest(_RunTestExecutionTest):
     # Goes through a full run of two Executions.
 
     # Call RunTest.Start() to create an Execution.
-    quest = run_test.RunTest('server', DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
+    quest = run_test.RunTest(SERVER, DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
                              None, None)
 
     # Propagate a thing that looks like a job.
@@ -320,12 +357,12 @@ class RunTestFullTest(_RunTestExecutionTest):
                 {
                     'key': 'bot',
                     'value': 'a',
-                    'url': 'server/bot?id=a',
+                    'url': SERVER + '/bot?id=a',
                 },
                 {
                     'key': 'task',
                     'value': 'task id',
-                    'url': 'server/task?id=task id',
+                    'url': SERVER + '/task?id=task id',
                 },
                 {
                     'key': 'isolate',
@@ -345,7 +382,7 @@ class RunTestFullTest(_RunTestExecutionTest):
     # Goes through a full run of two Executions.
 
     # Call RunTest.Start() to create an Execution.
-    quest = run_test.RunTest('server', DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
+    quest = run_test.RunTest(SERVER, DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
                              None, None)
 
     # Propagate a thing that looks like a job.
@@ -409,7 +446,7 @@ class RunTestFullTest(_RunTestExecutionTest):
     # Goes through a full run of two Executions.
 
     # Call RunTest.Start() to create an Execution.
-    quest = run_test.RunTest('server', DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
+    quest = run_test.RunTest(SERVER, DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
                              None, None)
 
     # Propagate a thing that looks like a job.
@@ -444,7 +481,7 @@ class RunTestFullTest(_RunTestExecutionTest):
     # Goes through a full run of two Executions.
 
     # Call RunTest.Start() to create an Execution.
-    quest = run_test.RunTest('server', DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
+    quest = run_test.RunTest(SERVER, DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
                              None, None)
 
     # Propagate a thing that looks like a job.
@@ -537,12 +574,12 @@ class RunTestFullTest(_RunTestExecutionTest):
                 {
                     'key': 'bot',
                     'value': 'a',
-                    'url': 'server/bot?id=a',
+                    'url': SERVER + '/bot?id=a',
                 },
                 {
                     'key': 'task',
                     'value': 'task id',
-                    'url': 'server/task?id=task id',
+                    'url': SERVER + '/task?id=task id',
                 },
                 {
                     'key': 'isolate',
@@ -557,7 +594,7 @@ class RunTestFullTest(_RunTestExecutionTest):
   @mock.patch('dashboard.services.swarming.IsBotAlive',
               mock.MagicMock(return_value=False))
   def testDeadBot(self, swarming_task_result, swarming_tasks_new):
-    quest = run_test.RunTest('server', DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
+    quest = run_test.RunTest(SERVER, DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
                              None, None)
 
     # Propagate a thing that looks like a job.
@@ -625,7 +662,7 @@ class RunTestFullTest(_RunTestExecutionTest):
     del swarming_task_result
     del swarming_tasks_new
 
-    quest = run_test.RunTest('server', DIMENSIONS, ['arg'], None, None, None)
+    quest = run_test.RunTest(SERVER, DIMENSIONS, ['arg'], None, None, None)
     quest.PropagateJob(
         FakeJob('cafef00d', 'https://pinpoint/cafef00d', 'performance',
                 'user@example.com', State(1), ['a'], 'some_batch_id', {}))
@@ -649,7 +686,7 @@ class RunTestFullTest(_RunTestExecutionTest):
     }
     caches = [{'name': 'xcode_ios_27a266a', 'path': 'Xcode.app'}]
     quest = run_test.RunTest(
-        'server',
+        SERVER,
         DIMENSIONS, ['arg'],
         _BASE_SWARMING_TAGS,
         ['./bin/run_ios_chrome_perf_benchmarks_eg2tests_module'],
@@ -710,7 +747,7 @@ class SwarmingTaskStatusTest(_RunTestExecutionTest):
     swarming_task_result.return_value = {'state': 'BOT_DIED'}
     swarming_tasks_new.return_value = {'taskId': 'task id'}
 
-    quest = run_test.RunTest('server', DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
+    quest = run_test.RunTest(SERVER, DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
                              None, None)
     quest.PropagateJob(
         FakeJob('cafef00d', 'https://pinpoint/cafef00d', 'try',
@@ -746,7 +783,7 @@ class SwarmingTaskStatusTest(_RunTestExecutionTest):
     }
     swarming_tasks_new.return_value = {'taskId': 'task id'}
 
-    quest = run_test.RunTest('server', DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
+    quest = run_test.RunTest(SERVER, DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
                              None, None)
     quest.PropagateJob(
         FakeJob('cafef00d', 'https://pinpoint/cafef00d', 'try',
@@ -777,7 +814,7 @@ class BotIdHandlingTest(_RunTestExecutionTest):
     swarming_tasks_new.return_value = {'taskId': 'task id'}
     swarming_task_result.return_value = {'state': 'EXPIRED'}
 
-    quest = run_test.RunTest('server', DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
+    quest = run_test.RunTest(SERVER, DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
                              None, None)
     quest.PropagateJob(
         FakeJob('cafef00d', 'https://pinpoint/cafef00d', 'try',
@@ -795,7 +832,7 @@ class BotIdHandlingTest(_RunTestExecutionTest):
     swarming_tasks_new.return_value = {'taskId': 'task id'}
     swarming_task_result.return_value = {'state': 'CANCELED'}
 
-    quest = run_test.RunTest('server', DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
+    quest = run_test.RunTest(SERVER, DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
                              None, None)
     quest.PropagateJob(
         FakeJob('cafef00d', 'https://pinpoint/cafef00d', 'performance',
@@ -811,7 +848,7 @@ class BotIdHandlingTest(_RunTestExecutionTest):
       mock.MagicMock())
   def testSimultaneousExecutions(self, swarming_task_result,
                                  swarming_tasks_new):
-    quest = run_test.RunTest('server', DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
+    quest = run_test.RunTest(SERVER, DIMENSIONS, ['arg'], _BASE_SWARMING_TAGS,
                              None, None)
     quest.PropagateJob(
         FakeJob('cafef00d', 'https://pinpoint/cafef00d', 'try',

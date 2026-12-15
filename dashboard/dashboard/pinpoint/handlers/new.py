@@ -26,6 +26,7 @@ from dashboard.pinpoint.models import job as job_module
 from dashboard.pinpoint.models import job_state
 from dashboard.pinpoint.models import quest as quest_module
 from dashboard.pinpoint.models import scheduler
+from dashboard.services import swarming
 
 _ERROR_BUG_ID = 'Bug ID must be an integer.'
 _ERROR_TAGS_DICT = 'Tags must be a dict of key/value string pairs.'
@@ -80,6 +81,11 @@ _ATTEMPT_COUNT_LIMIT = 150
 _ENFORCE_TRYJOB_USER_CHECK = False
 _ENFORCE_USER_DELEGATION = False
 
+# Arguments that define where and how the Swarming tasks run. They only come
+# from the bot configuration; request values are ignored.
+_CONFIGURATION_ONLY_ARGUMENTS = ('swarming_server', 'dimensions', 'cipd_input',
+                                 'caches', 'command', 'relative_cwd')
+
 
 def _CheckUser():
   if utils.IsDevAppserver():
@@ -122,6 +128,9 @@ def _CreateJob(req):
   user = _ValidateUser(original_arguments.get('user'))
 
   arguments = _ArgumentsWithConfiguration(original_arguments)
+  if arguments.get('swarming_server'):
+    arguments['swarming_server'] = swarming.ValidateServer(
+        arguments['swarming_server'])
   if not arguments.get('target'):
     arguments['target'] = GetIsolateTarget(
         arguments.get('configuration', ''), arguments.get('benchmark'))
@@ -184,10 +193,15 @@ def _CreateJob(req):
 
   # Create job.
   try:
+    stored_arguments = {
+        k: v
+        for k, v in original_arguments.items()
+        if k not in _CONFIGURATION_ONLY_ARGUMENTS
+    }
     job = job_module.Job.New(
         quests,
         changes,
-        arguments=original_arguments,
+        arguments=stored_arguments,
         bug_id=bug_id,
         comparison_mode=comparison_mode,
         comparison_magnitude=comparison_magnitude,
@@ -247,6 +261,12 @@ def _ArgumentsWithConfiguration(original_arguments):
   if provided_args:
     extra_test_args = _ParseExtraArgs(provided_args, is_crossbench)
   new_arguments['extra_test_args'] = json.dumps(extra_test_args)
+  for k in _CONFIGURATION_ONLY_ARGUMENTS:
+    if k in new_arguments:
+      logging.warning(
+          'Ignoring request argument "%s"; it comes from the '
+          'bot configuration.', k)
+      del new_arguments[k]
   configuration = original_arguments.get('configuration')
   if configuration:
     try:
@@ -612,7 +632,7 @@ def _UserDelegationCheckFailed(check, requester, user, enforced):
     raise api_request_handler.ForbiddenError()
 
 
-_REQUIRED_NON_EMPTY_PARAMS = {'benchmark'}
+_REQUIRED_NON_EMPTY_PARAMS = {'benchmark', 'configuration'}
 
 
 def _ValidateRequiredParams(params):

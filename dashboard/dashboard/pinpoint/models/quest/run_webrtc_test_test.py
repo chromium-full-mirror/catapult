@@ -12,9 +12,11 @@ import unittest
 from dashboard.pinpoint.models.quest import run_webrtc_test
 from dashboard.pinpoint.models.quest import run_test_test
 
+_SERVER = run_test_test.SERVER
+
 _BASE_ARGUMENTS = {
     'configuration': 'some_configuration',
-    'swarming_server': 'server',
+    'swarming_server': _SERVER,
     'dimensions': run_test_test.DIMENSIONS,
     'benchmark': 'some_benchmark',
     'builder': 'builder name',
@@ -39,7 +41,7 @@ class FromDictTest(unittest.TestCase):
 
   def testMinimumArguments(self):
     quest = run_webrtc_test.RunWebRtcTest.FromDict(_BASE_ARGUMENTS)
-    expected = run_webrtc_test.RunWebRtcTest('server', run_test_test.DIMENSIONS,
+    expected = run_webrtc_test.RunWebRtcTest(_SERVER, run_test_test.DIMENSIONS,
                                              _BASE_EXTRA_ARGS,
                                              _BASE_SWARMING_TAGS,
                                              _WEBRTCTEST_COMMAND,
@@ -62,7 +64,7 @@ class FromDictTest(unittest.TestCase):
         '${ISOLATED_OUTDIR}/logcats',
     ]
     quest = run_webrtc_test.RunWebRtcTest.FromDict(arguments)
-    expected = run_webrtc_test.RunWebRtcTest('server', run_test_test.DIMENSIONS,
+    expected = run_webrtc_test.RunWebRtcTest(_SERVER, run_test_test.DIMENSIONS,
                                              _BASE_EXTRA_ARGS,
                                              _BASE_SWARMING_TAGS,
                                              webrtc_android_command,
@@ -76,7 +78,7 @@ class FromDictTest(unittest.TestCase):
     arguments['story'] = 'foo_story_bob'
     extra_args = _BASE_EXTRA_ARGS + ['--gtest_filter=*.Foo_Story*']
     quest = run_webrtc_test.RunWebRtcTest.FromDict(arguments)
-    expected = run_webrtc_test.RunWebRtcTest('server', run_test_test.DIMENSIONS,
+    expected = run_webrtc_test.RunWebRtcTest(_SERVER, run_test_test.DIMENSIONS,
                                              extra_args, _BASE_SWARMING_TAGS,
                                              _WEBRTCTEST_COMMAND,
                                              'out/builder_name')
@@ -89,7 +91,7 @@ class FromDictTest(unittest.TestCase):
     arguments['story'] = 'fOO__stOry'
     extra_args = _BASE_EXTRA_ARGS + ['--gtest_filter=*.FOO__StOry*']
     quest = run_webrtc_test.RunWebRtcTest.FromDict(arguments)
-    expected = run_webrtc_test.RunWebRtcTest('server', run_test_test.DIMENSIONS,
+    expected = run_webrtc_test.RunWebRtcTest(_SERVER, run_test_test.DIMENSIONS,
                                              extra_args, _BASE_SWARMING_TAGS,
                                              _WEBRTCTEST_COMMAND,
                                              'out/builder_name')
@@ -102,7 +104,7 @@ class FromDictTest(unittest.TestCase):
     arguments['story'] = 'rampdown'
     extra_args = _BASE_EXTRA_ARGS + ['--gtest_filter=RampUpTest.*']
     quest = run_webrtc_test.RunWebRtcTest.FromDict(arguments)
-    expected = run_webrtc_test.RunWebRtcTest('server', run_test_test.DIMENSIONS,
+    expected = run_webrtc_test.RunWebRtcTest(_SERVER, run_test_test.DIMENSIONS,
                                              extra_args, _BASE_SWARMING_TAGS,
                                              _WEBRTCTEST_COMMAND,
                                              'out/builder_name')
@@ -114,7 +116,7 @@ class FromDictTest(unittest.TestCase):
 class StartTest(unittest.TestCase):
 
   def testStart(self):
-    quest = run_webrtc_test.RunWebRtcTest('server', run_test_test.DIMENSIONS,
+    quest = run_webrtc_test.RunWebRtcTest(_SERVER, run_test_test.DIMENSIONS,
                                           _BASE_EXTRA_ARGS, _BASE_SWARMING_TAGS,
                                           _WEBRTCTEST_COMMAND,
                                           'out/builder_name')

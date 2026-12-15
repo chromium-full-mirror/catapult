@@ -11,8 +11,10 @@ import unittest
 from dashboard.pinpoint.models.quest import run_instrumentation_test
 from dashboard.pinpoint.models.quest import run_test_test
 
+_SERVER = run_test_test.SERVER
+
 _BASE_ARGUMENTS = {
-    'swarming_server': 'server',
+    'swarming_server': _SERVER,
     'dimensions': run_test_test.DIMENSIONS,
     'target': 'some_instrumentation_test'
 }
@@ -29,7 +31,7 @@ class FromDictTest(unittest.TestCase):
     quest = run_instrumentation_test.RunInstrumentationTest.FromDict(
         _BASE_ARGUMENTS)
     expected = run_instrumentation_test.RunInstrumentationTest(
-        'server', run_test_test.DIMENSIONS, _BASE_EXTRA_ARGS,
+        _SERVER, run_test_test.DIMENSIONS, _BASE_EXTRA_ARGS,
         _BASE_SWARMING_TAGS, _INSTRUMENTATION_COMMAND, 'out/Release')
     self.assertEqual(quest, expected)
 
@@ -41,6 +43,6 @@ class FromDictTest(unittest.TestCase):
 
     extra_args = ['--test-filter', filter_string] + _BASE_EXTRA_ARGS
     expected = run_instrumentation_test.RunInstrumentationTest(
-        'server', run_test_test.DIMENSIONS, extra_args, _BASE_SWARMING_TAGS,
+        _SERVER, run_test_test.DIMENSIONS, extra_args, _BASE_SWARMING_TAGS,
         _INSTRUMENTATION_COMMAND, 'out/Release')
     self.assertEqual(quest, expected)

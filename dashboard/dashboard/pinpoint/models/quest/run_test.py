@@ -308,6 +308,7 @@ class RunTest(quest.Quest):
     swarming_server = arguments.get('swarming_server')
     if not swarming_server:
       raise TypeError('Missing a "swarming_server" argument.')
+    swarming_server = swarming.ValidateServer(swarming_server)
 
     dimensions = arguments.get('dimensions')
     if not dimensions:

@@ -55,7 +55,7 @@ class EvaluatorTest(test.TestCase):
                             'git_hash': 'aaaaaaa',
                         }]
                     })),
-                swarming_server='some_server',
+                swarming_server='https://chromium-swarm.appspot.com',
                 dimensions=DIMENSIONS,
                 extra_args=[],
                 attempts=10)))
@@ -83,7 +83,7 @@ class EvaluatorTest(test.TestCase):
         {
             'run_test_chromium@aaaaaaa_%s' % (attempt,): {
                 'status': 'ongoing',
-                'swarming_server': 'some_server',
+                'swarming_server': 'https://chromium-swarm.appspot.com',
                 'dimensions': DIMENSIONS,
                 'extra_args': [],
                 'swarming_request_body': {
@@ -139,7 +139,7 @@ class EvaluatorTest(test.TestCase):
         {
             'run_test_chromium@aaaaaaa_%s' % (attempt,): {
                 'status': 'completed',
-                'swarming_server': 'some_server',
+                'swarming_server': 'https://chromium-swarm.appspot.com',
                 'dimensions': DIMENSIONS,
                 'extra_args': [],
                 'swarming_request_body': {
@@ -199,7 +199,7 @@ class EvaluatorTest(test.TestCase):
         {
             'run_test_chromium@aaaaaaa_%s' % (attempt,): {
                 'status': 'ongoing',
-                'swarming_server': 'some_server',
+                'swarming_server': 'https://chromium-swarm.appspot.com',
                 'dimensions': DIMENSIONS,
                 'extra_args': [],
                 'swarming_request_body': {
@@ -258,7 +258,7 @@ class EvaluatorTest(test.TestCase):
         {
             'run_test_chromium@aaaaaaa_%s' % (attempt,): {
                 'status': 'completed',
-                'swarming_server': 'some_server',
+                'swarming_server': 'https://chromium-swarm.appspot.com',
                 'dimensions': DIMENSIONS,
                 'extra_args': [],
                 'swarming_request_body': {
@@ -320,7 +320,7 @@ class EvaluatorTest(test.TestCase):
                  'errors': mock.ANY,
                  'dimensions': DIMENSIONS,
                  'extra_args': [],
-                 'swarming_server': 'some_server',
+                 'swarming_server': 'https://chromium-swarm.appspot.com',
                  'change': mock.ANY,
                  'index': attempt,
              }) for attempt in range(10)]),
@@ -342,7 +342,7 @@ class EvaluatorTest(test.TestCase):
             'status': 'pending',
             'dimensions': DIMENSIONS,
             'extra_args': [],
-            'swarming_server': 'some_server',
+            'swarming_server': 'https://chromium-swarm.appspot.com',
             'change': mock.ANY,
             'index': attempt,
         }) for attempt in range(10)]),
@@ -413,7 +413,7 @@ AttributeError: 'Namespace' object has no attribute 'benchmark_names'"""
         {
             'run_test_chromium@aaaaaaa_%s' % (attempt,): {
                 'status': 'failed',
-                'swarming_server': 'some_server',
+                'swarming_server': 'https://chromium-swarm.appspot.com',
                 'dimensions': DIMENSIONS,
                 'errors': mock.ANY,
                 'extra_args': [],
@@ -484,7 +484,7 @@ AttributeError: 'Namespace' object has no attribute 'benchmark_names'"""
         {
             'run_test_chromium@aaaaaaa_%s' % (attempt,): {
                 'status': 'failed',
-                'swarming_server': 'some_server',
+                'swarming_server': 'https://chromium-swarm.appspot.com',
                 'dimensions': DIMENSIONS,
                 'errors': [{
                     'reason': 'SwarmingExpired',
@@ -538,7 +538,7 @@ class ValidatorTest(test.TestCase):
                     id='run_test_bbbbbbb_0',
                     vertex_type='run_test',
                     payload={
-                        'swarming_server': 'some_server',
+                        'swarming_server': 'https://chromium-swarm.appspot.com',
                         'dimensions': DIMENSIONS,
                         'extra_args': [],
                     }),
@@ -582,7 +582,7 @@ class ValidatorTest(test.TestCase):
                     id='run_test_chromium@aaaaaaa_0',
                     vertex_type='run_test',
                     payload={
-                        'swarming_server': 'some_server',
+                        'swarming_server': 'https://chromium-swarm.appspot.com',
                         'dimensions': DIMENSIONS,
                         'extra_args': [],
                     }),

@@ -16,17 +16,45 @@ import datetime
 import json
 import logging
 import random
+import urllib.parse
 
 from dashboard.services import request
 
 _API_PATH = '_ah/api/swarming/v1'
 _V2_PRPC_PREFIX = 'prpc/swarming.v2'
 
+# Swarming servers that Pinpoint jobs may use. Requests to the server carry the
+# service account's credentials.
+ALLOWED_SERVERS = frozenset({
+    'chrome-swarming.appspot.com',
+    'chromeos-swarming.appspot.com',
+    'chromium-swarm.appspot.com',
+})
+
+
+def ValidateServer(server):
+  """Returns the canonical URL of an allowed Swarming server.
+
+  Raises:
+    ValueError: server is not the https origin of an allowed Swarming server.
+  """
+  try:
+    parsed = urllib.parse.urlsplit(server)
+    port = parsed.port
+  except (AttributeError, TypeError, ValueError):
+    parsed = None
+  if (not parsed or parsed.scheme != 'https' or parsed.username
+      or parsed.password or port is not None or parsed.path not in ('', '/')
+      or parsed.query or parsed.fragment
+      or parsed.hostname not in ALLOWED_SERVERS):
+    raise ValueError('Unsupported swarming_server.')
+  return 'https://' + parsed.hostname
+
 
 class Swarming:
 
   def __init__(self, server):
-    self._server = server
+    self._server = ValidateServer(server)
 
   def Bot(self, bot_id):
     return Bot(self._server, bot_id)

@@ -77,7 +77,7 @@ class BisectionTestBase(test.TestCase):
                     target='performance_telemetry_test',
                     bucket='luci.bucket'),
                 test_option_template=performance_bisection.TestOptionTemplate(
-                    swarming_server='some_server',
+                    swarming_server='https://chromium-swarm.appspot.com',
                     dimensions=[],
                     extra_args=[],
                 ),

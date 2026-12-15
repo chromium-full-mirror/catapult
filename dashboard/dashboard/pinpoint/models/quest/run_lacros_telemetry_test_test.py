@@ -13,9 +13,11 @@ from dashboard.pinpoint.models.quest import run_performance_test
 from dashboard.pinpoint.models.quest import run_telemetry_test
 from dashboard.pinpoint.models.quest import run_test_test
 
+_SERVER = run_test_test.SERVER
+
 _BASE_ARGUMENTS = {
     'configuration': 'some_configuration',
-    'swarming_server': 'server',
+    'swarming_server': _SERVER,
     'dimensions': run_test_test.DIMENSIONS,
     'benchmark': 'some_benchmark',
     'browser': 'lacros-chrome',
@@ -48,6 +50,6 @@ class FromDictTest(unittest.TestCase):
     quest = run_lacros_telemetry_test.RunLacrosTelemetryTest.FromDict(
         _BASE_ARGUMENTS)
     expected = run_lacros_telemetry_test.RunLacrosTelemetryTest(
-        'server', run_test_test.DIMENSIONS, _BASE_EXTRA_ARGS,
+        _SERVER, run_test_test.DIMENSIONS, _BASE_EXTRA_ARGS,
         _BASE_SWARMING_TAGS, _TELEMETRY_COMMAND, 'out/Release')
     self.assertEqual(quest, expected)

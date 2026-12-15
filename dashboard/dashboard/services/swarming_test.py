@@ -12,6 +12,8 @@ from unittest import mock
 
 from dashboard.services import swarming
 
+_SERVER = 'https://chromium-swarm.appspot.com'
+
 
 class _SwarmingTest(unittest.TestCase):
 
@@ -27,25 +29,38 @@ class _SwarmingTest(unittest.TestCase):
 
   def _AssertRequestMadeOnce(self, path, *args, **kwargs):
     self._request_json.assert_called_once_with(
-        'https://server/_ah/api/swarming/v1/' + path,
-        *args,
-        **kwargs)
+        _SERVER + '/_ah/api/swarming/v1/' + path, *args, **kwargs)
 
   def _AssertV2RequestMadeOnce(self, path, *args, **kwargs):
     self._request_json.assert_called_once_with(
-        'https://server/prpc/swarming.v2.' + path, *args, **kwargs)
+        _SERVER + '/prpc/swarming.v2.' + path, *args, **kwargs)
+
+
+class ServerTest(unittest.TestCase):
+
+  def testAllowedServer(self):
+    self.assertEqual(
+        swarming.ValidateServer('HTTPS://Chrome-Swarming.appspot.com/'),
+        'https://chrome-swarming.appspot.com')
+
+  def testUnsupportedServerRejected(self):
+    for server in (None, '', 'server', 'https://example.com',
+                   'https://chromium-swarm.appspot.com:8443'):
+      with self.subTest(server=server):
+        with self.assertRaises(ValueError):
+          swarming.Swarming(server)
 
 
 class BotTest(_SwarmingTest):
 
   def testGet(self):
-    response = swarming.Swarming('https://server').Bot('bot-123').Get()
+    response = swarming.Swarming(_SERVER).Bot('bot-123').Get()
     body = {'botId': 'bot-123'}
     self._AssertCorrectResponse(response)
     self._AssertV2RequestMadeOnce('Bots/GetBot', method='POST', body=body)
 
   def testTasks(self):
-    response = swarming.Swarming('https://server').Bot('bot-123').Tasks()
+    response = swarming.Swarming(_SERVER).Bot('bot-123').Tasks()
     self._AssertCorrectResponse(response)
     self._AssertRequestMadeOnce('bot/bot-123/tasks')
 
@@ -53,11 +68,10 @@ class BotTest(_SwarmingTest):
 class BotsTest(_SwarmingTest):
 
   def testList(self):
-    response = swarming.Swarming('https://server').Bots().List(
-        'CkMSPWoQ', {
-            'a': 'b',
-            'pool': 'Chrome-perf',
-        }, False, 1, True)
+    response = swarming.Swarming(_SERVER).Bots().List('CkMSPWoQ', {
+        'a': 'b',
+        'pool': 'Chrome-perf',
+    }, False, 1, True)
     self._AssertCorrectResponse(response)
 
     path = ('Bots/ListBots')
@@ -90,7 +104,7 @@ class QueryBotsTest(unittest.TestCase):
         swarming.GetAliveBotsByDimensions([{
             'key': 'k',
             'value': 'val'
-        }], 'server'), ['a'])
+        }], _SERVER), ['a'])
     random_shuffle.assert_called_with(['a'])
     swarming_bots_list.assert_called_with(
         dimensions={'k': 'val'}, is_dead='FALSE', quarantined='FALSE')
@@ -101,7 +115,7 @@ class QueryBotsTest(unittest.TestCase):
         swarming.GetAliveBotsByDimensions([{
             'key': 'k',
             'value': 'val'
-        }], 'server'), [])
+        }], _SERVER), [])
 
 
 class IsBotAliveTest(unittest.TestCase):
@@ -114,7 +128,7 @@ class IsBotAliveTest(unittest.TestCase):
           'quarantined': False
       }))
   def testAlive(self):
-    self.assertTrue(swarming.IsBotAlive('a', 'server'))
+    self.assertTrue(swarming.IsBotAlive('a', _SERVER))
 
   @mock.patch(
       'dashboard.services.swarming.Bot.Get',
@@ -124,7 +138,7 @@ class IsBotAliveTest(unittest.TestCase):
           'quarantined': False
       }))
   def testDead(self):
-    self.assertFalse(swarming.IsBotAlive('a', 'server'))
+    self.assertFalse(swarming.IsBotAlive('a', _SERVER))
 
   @mock.patch(
       'dashboard.services.swarming.Bot.Get',
@@ -134,7 +148,7 @@ class IsBotAliveTest(unittest.TestCase):
           'quarantined': False
       }))
   def testDeleted(self):
-    self.assertFalse(swarming.IsBotAlive('a', 'server'))
+    self.assertFalse(swarming.IsBotAlive('a', _SERVER))
 
   @mock.patch(
       'dashboard.services.swarming.Bot.Get',
@@ -146,7 +160,7 @@ class IsBotAliveTest(unittest.TestCase):
               'state': 'device hot'
           }))
   def testQuarantinedTemp(self):
-    self.assertTrue(swarming.IsBotAlive('a', 'server'))
+    self.assertTrue(swarming.IsBotAlive('a', _SERVER))
 
   @mock.patch(
       'dashboard.services.swarming.Bot.Get',
@@ -158,29 +172,29 @@ class IsBotAliveTest(unittest.TestCase):
               'state': '"quarantined":"No available devices."'
           }))
   def testQuarantinedNotAvailable(self):
-    self.assertFalse(swarming.IsBotAlive('a', 'server'))
+    self.assertFalse(swarming.IsBotAlive('a', _SERVER))
 
 
 class TaskTest(_SwarmingTest):
 
   def testCancel(self):
-    response = swarming.Swarming('https://server').Task('task_id').Cancel()
+    response = swarming.Swarming(_SERVER).Task('task_id').Cancel()
     self._AssertCorrectResponse(response)
     self._AssertRequestMadeOnce('task/task_id/cancel', method='POST')
 
   def testRequest(self):
-    response = swarming.Swarming('https://server').Task('task_id').Request()
+    response = swarming.Swarming(_SERVER).Task('task_id').Request()
     self._AssertCorrectResponse(response)
     self._AssertRequestMadeOnce('task/task_id/request')
 
   def testResult(self):
-    response = swarming.Swarming('https://server').Task('task_id').Result()
+    response = swarming.Swarming(_SERVER).Task('task_id').Result()
     body = {'taskId': 'task_id'}
     self._AssertCorrectResponse(response)
     self._AssertV2RequestMadeOnce('Tasks/GetResult', method='POST', body=body)
 
   def testResultWithPerformanceStats(self):
-    response = swarming.Swarming('https://server').Task('task_id').Result(True)
+    response = swarming.Swarming(_SERVER).Task('task_id').Result(True)
     body = {'taskId': 'task_id'}
     self._AssertCorrectResponse(response)
     self._AssertV2RequestMadeOnce(
@@ -190,7 +204,7 @@ class TaskTest(_SwarmingTest):
         include_performance_stats=True)
 
   def testStdout(self):
-    response = swarming.Swarming('https://server').Task('task_id').Stdout()
+    response = swarming.Swarming(_SERVER).Task('task_id').Stdout()
     self._AssertCorrectResponse(response)
     self._AssertRequestMadeOnce('task/task_id/stdout')
 
@@ -227,6 +241,6 @@ class TasksTest(_SwarmingTest):
         ],
     }
 
-    response = swarming.Swarming('https://server').Tasks().New(body)
+    response = swarming.Swarming(_SERVER).Tasks().New(body)
     self._AssertCorrectResponse(response)
     self._AssertV2RequestMadeOnce('Tasks/NewTask', method='POST', body=body)
