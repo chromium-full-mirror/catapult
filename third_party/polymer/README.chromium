@@ -25,3 +25,6 @@ Note on Bower - New components can be added by editing bower.json and running
 Local Modifications:
 -   Removed unused file with no license header:
 -   components/web-animations-js/.travis-setup.sh
+-   Removed unused components google-apis, google-signin and
+    promise-polyfill (https://crbug.com/597197044). Only the demos and
+    tests of other components, which are not run, import them.
