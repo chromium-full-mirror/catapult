@@ -19,8 +19,6 @@ THIRD_PARTY_LIBRARIES = [
     'flot',
     'jquery',
     'polymer',
-    'polymer-svg-template',
-    'redux/redux.min.js',
 ]
 
 # Files and directories in catapult/dashboard.

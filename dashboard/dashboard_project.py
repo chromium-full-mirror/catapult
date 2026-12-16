@@ -56,7 +56,6 @@ class DashboardProject:
   dashboard_src_path = os.path.join(dashboard_root_path, 'dashboard')
   dashboard_test_data_path = os.path.join(dashboard_root_path, 'test_data')
   dashboard_polymer_path = os.path.join(catapult_third_party_path, 'polymer')
-  redux_path = os.path.join(catapult_third_party_path, 'redux')
 
   tracing_root_path = os.path.join(catapult_path, 'tracing')
 
@@ -71,7 +70,6 @@ class DashboardProject:
       self._source_paths = []
       self._source_paths.append(self.dashboard_root_path)
       self._source_paths.append(self.dashboard_polymer_path)
-      self._source_paths.append(self.redux_path)
       self._source_paths.append(self.catapult_third_party_path)
 
       # pylint: disable=import-outside-toplevel

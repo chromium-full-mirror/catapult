@@ -51,18 +51,6 @@ handlers:
   static_files: dashboard/spa/index.html
   upload: dashboard/spa/index.html
 
-- url: /polymer-svg-template/(.*\.(html|js|css))$
-  static_files: ../third_party/polymer-svg-template/\1
-  upload: \.\./third_party/polymer-svg-template/.*\.(html|js|css)$
-
-- url: /idb/idb.js
-  static_files: ../third_party/idb/idb.js
-  upload: \.\./third_party/idb/idb\.js
-
-- url: /redux.min.js
-  static_files: redux/redux.min.js
-  upload: redux/redux\.min\.js
-
 - url: /gl-matrix-min.js
   static_files: gl-matrix-min.js
   upload: gl-matrix-min\.js
