@@ -1,13 +1,12 @@
 Name: d3
 Short Name: d3
-URL: https://d3js.org/
-Version: 4.11.0
-CPEPrefix: cpe:/a:d3.js_project:d3.js:4.11.0::~~~node.js~~
-Date: 2017-10-03
-Revision: ab88172058dcea479fd16b67f0220357a1932e8a
-Update Mechanism: Manual
+URL: https://d3js.org/d3.v5.min.js
+Version: 5.14.2
+Date: 2019-11-26
+Revision: ef9dc7ce9efa3eb107b558f4644faa5d9adcc038
+Update Mechanism: Static (https://crbug.com/590340900)
 License: BSD-3-Clause
-License File: LICENSE
+License File: v5/LICENSE
 Security Critical: no
 Shipped: no
 
