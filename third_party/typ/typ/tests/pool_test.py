@@ -25,6 +25,12 @@ def _pre(host, worker_num, context):  # pylint: disable=W0613
     return context
 
 
+def _pre_with_worker(host, worker_num, context):  # pylint: disable=W0613
+    context['worker_num'] = worker_num
+    context['pre'] = True
+    return context
+
+
 def _post(context):
     context['post'] = True
     return context
@@ -32,6 +38,10 @@ def _post(context):
 
 def _echo(context, msg):
     return '%s/%s/%s' % (context['pre'], context['post'], msg)
+
+
+def _echo_with_worker(context, msg):
+    return (context['worker_num'], msg)
 
 
 def _error(context, msg):  # pylint: disable=W0613
@@ -170,3 +180,81 @@ class TestPool(test_case.TestCase):
         pool = make_pool(host, 2, False, _echo, context, _pre, _post)
         final_contexts = pool.join()
         self.assertEqual(final_contexts, [])
+
+    def test_stable_jobs_targeted_send_and_close(self):
+        host = Host()
+        context = {'pre': False, 'post': False}
+        pool = make_pool(host, 3, True, _echo_with_worker, context,
+                         _pre_with_worker, _post)
+        # Send messages asymmetrically (leaving worker 3 completely idle) to
+        # verify targeted routing and that close() still shuts down every
+        # worker cleanly.
+        pool.send('a', worker_num=2)
+        pool.send('b', worker_num=2)
+        pool.send('c', worker_num=1)
+        responses = [pool.get() for _ in range(3)]
+        pool.close()
+        final_contexts = pool.join()
+
+        self.assertEqual(set(responses), {(2, 'a'), (2, 'b'), (1, 'c')})
+        worker2_msgs = [msg for worker, msg in responses if worker == 2]
+        self.assertEqual(worker2_msgs, ['a', 'b'])
+        self.assertEqual(len(final_contexts), 3)
+        self.assertEqual({c['worker_num'] for c in final_contexts}, {1, 2, 3})
+        self.assertTrue(all(c['pre'] and c['post'] for c in final_contexts))
+
+    def test_stable_jobs_default_round_robin(self):
+        host = Host()
+        context = {'pre': False, 'post': False}
+        pool = make_pool(host, 2, True, _echo_with_worker, context,
+                         _pre_with_worker, _post)
+        for msg in ('m0', 'm1', 'm2', 'm3'):
+            pool.send(msg)
+        responses = [pool.get() for _ in range(4)]
+        pool.close()
+        final_contexts = pool.join()
+
+        self.assertEqual(
+            [msg for worker, msg in responses if worker == 1], ['m0', 'm2'])
+        self.assertEqual(
+            [msg for worker, msg in responses if worker == 2], ['m1', 'm3'])
+        self.assertEqual(len(final_contexts), 2)
+
+    def test_send_worker_num_validation(self):
+        host = Host()
+        context = {'pre': False, 'post': False}
+
+        pool = make_pool(host, 2, False, _echo, context, _pre, _post)
+        try:
+            self.assertRaises(ValueError, pool.send, 'a', worker_num=1)
+        finally:
+            pool.close()
+            pool.join()
+
+        stable_pool = make_pool(host, 2, True, _echo, context, _pre, _post)
+        try:
+            self.assertRaises(ValueError, stable_pool.send, 'a', worker_num=0)
+            self.assertRaises(ValueError, stable_pool.send, 'a', worker_num=3)
+        finally:
+            stable_pool.close()
+            stable_pool.join()
+
+        async_pool = make_pool(host, 1, False, _echo, context, _pre, _post)
+        try:
+            self.assertRaises(ValueError, async_pool.send, 'a', worker_num=2)
+            async_pool.send('a', worker_num=1)
+            self.assertEqual(async_pool.get(), 'True/False/a')
+        finally:
+            async_pool.close()
+            async_pool.join()
+
+    def test_join_is_idempotent(self):
+        host = Host()
+        context = {'pre': False, 'post': False}
+        pool = make_pool(host, 2, True, _echo, context, _pre, _post)
+        pool.send('hello', worker_num=1)
+        self.assertEqual(pool.get(), 'True/False/hello')
+        pool.close()
+        final_contexts = pool.join()
+        self.assertEqual(len(final_contexts), 2)
+        self.assertEqual(pool.join(), [])

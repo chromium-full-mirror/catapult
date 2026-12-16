@@ -15,8 +15,10 @@
 import inspect
 import json
 import os
+import re
 import sys
 import tempfile
+import time
 import unittest
 
 from textwrap import dedent as d
@@ -216,6 +218,134 @@ class RunnerTests(TestCase):
                          expected_test_source_line)
       finally:
         os.remove(trace_filepath)
+
+    def _read_worker_logs(self, log_dir):
+        worker_num_regex = re.compile(r'worker_(?P<num>\d+)\.log')
+        worker_logs = {}
+        for filename in os.listdir(log_dir):
+            if (match := worker_num_regex.search(filename)):
+                worker_num = int(match.group(1))
+                with open(os.path.join(log_dir, filename), 'r') as f:
+                    worker_logs[worker_num] = [
+                        line.strip() for line in f if line.strip()
+                    ]
+        return worker_logs
+
+    def test_stable_jobs_assignment_and_order(self):
+        h = Host()
+        for use_global_pool in (False, True):
+            tmpdir = h.mkdtemp()
+            try:
+                r = Runner()
+                r.args.tests = ['typ.tests.runner_test.StableJobsTests']
+                r.args.jobs = 3
+                r.args.stable_jobs = True
+                r.args.use_global_pool = use_global_pool
+                r.context = {'log_dir': tmpdir}
+                r.win_multiprocessing = WinMultiprocessing.importable
+                ret, _, _ = r.run()
+                self.assertEqual(ret, 0)
+
+                worker_logs = self._read_worker_logs(tmpdir)
+                self.assertEqual(
+                    worker_logs,
+                    {
+                        1: ['test_0', 'test_3', 'test_6'],
+                        2: ['test_1', 'test_4', 'test_7'],
+                        3: ['test_2', 'test_5'],
+                    })
+            finally:
+                h.rmtree(tmpdir)
+
+    def test_stable_jobs_no_worker_starvation(self):
+        h = Host()
+        tmpdir = h.mkdtemp()
+        try:
+            marker_file = os.path.join(tmpdir, 'worker2_done')
+            r = Runner()
+            r.args.tests = [
+                'typ.tests.runner_test.StableJobsTests.test_%d' % i
+                for i in range(6)
+            ]
+            r.args.jobs = 2
+            r.args.stable_jobs = True
+            r.context = {
+                'log_dir': tmpdir,
+                'wait_for_marker': {'test_0': marker_file},
+                'create_marker': {'test_5': marker_file},
+            }
+            r.win_multiprocessing = WinMultiprocessing.importable
+            ret, _, _ = r.run()
+            self.assertEqual(ret, 0)
+
+            worker_logs = self._read_worker_logs(tmpdir)
+            self.assertEqual(
+                worker_logs,
+                {
+                    1: ['test_0', 'test_2', 'test_4'],
+                    2: ['test_1', 'test_3', 'test_5'],
+                })
+        finally:
+            h.rmtree(tmpdir)
+
+    def test_stable_jobs_max_failures_stops_early(self):
+        h = Host()
+        tmpdir = h.mkdtemp()
+        try:
+            r = Runner()
+            r.args.tests = [
+                'typ.tests.runner_test.StableJobsTests.test_%d' % i
+                for i in range(6)
+            ]
+            r.args.jobs = 2
+            r.args.stable_jobs = True
+            r.args.typ_max_failures = 1
+            r.context = {
+                'log_dir': tmpdir,
+                'fail_all': True,
+            }
+            r.win_multiprocessing = WinMultiprocessing.importable
+            with self.assertRaises(RuntimeError):
+                r.run()
+
+            worker_logs = self._read_worker_logs(tmpdir)
+            executed = {
+                test for tests in worker_logs.values() for test in tests
+            }
+            # Only the initially seeded test per worker should have run; the
+            # remaining queued tests must not have been pre-dumped into worker
+            # queues.
+            self.assertTrue(executed.issubset({'test_0', 'test_1'}))
+            self.assertTrue(len(executed) >= 1)
+        finally:
+            h.rmtree(tmpdir)
+
+    def test_stable_jobs_with_global_pool_and_isolated_tests(self):
+        h = Host()
+        tmpdir = h.mkdtemp()
+        try:
+            r = Runner()
+            r.args.tests = [
+                'typ.tests.runner_test.StableJobsTests.test_%d' % i
+                for i in range(5)
+            ]
+            r.args.isolate = ['*test_0']
+            r.args.jobs = 2
+            r.args.stable_jobs = True
+            r.args.use_global_pool = True
+            r.context = {'log_dir': tmpdir}
+            r.win_multiprocessing = WinMultiprocessing.importable
+            ret, _, _ = r.run()
+            self.assertEqual(ret, 0)
+
+            worker_logs = self._read_worker_logs(tmpdir)
+            executed = sorted(
+                test for tests in worker_logs.values() for test in tests
+            )
+            self.assertEqual(
+                executed, ['test_0', 'test_1', 'test_2', 'test_3', 'test_4'])
+        finally:
+            h.rmtree(tmpdir)
 
 
 class FailureReasonExtractionTests(TestCase):
@@ -454,6 +584,61 @@ class SkipTests(TestCase):
     def test_skip(self):
         self.programmaticSkipIsExpected = True
         self.skipTest('Skipped test')
+
+
+class StableJobsTests(TestCase):
+    def _run_stable_job_case(self, name):
+        # Intended to be called from RunnerTests.test_stable_jobs_* above.
+        if not self.context:
+            return
+        log_dir = self.context.get('log_dir')
+        if log_dir:
+            log_path = os.path.join(
+                log_dir, 'worker_%d.log' % self.child.worker_num)
+            with open(log_path, 'a') as f:
+                f.write('%s\n' % name)
+
+        wait_map = self.context.get('wait_for_marker', {})
+        if name in wait_map:
+            marker_path = wait_map[name]
+            deadline = time.time() + 5.0
+            while not os.path.exists(marker_path):
+                if time.time() >= deadline:
+                    self.fail('Timed out waiting for %s (worker starvation)' %
+                              marker_path)
+                time.sleep(0.01)
+
+        create_map = self.context.get('create_marker', {})
+        if name in create_map:
+            with open(create_map[name], 'w') as f:
+                f.write('done\n')
+
+        if self.context.get('fail_all'):
+            self.fail('intentional failure in %s' % name)
+
+    def test_0(self):
+        self._run_stable_job_case('test_0')
+
+    def test_1(self):
+        self._run_stable_job_case('test_1')
+
+    def test_2(self):
+        self._run_stable_job_case('test_2')
+
+    def test_3(self):
+        self._run_stable_job_case('test_3')
+
+    def test_4(self):
+        self._run_stable_job_case('test_4')
+
+    def test_5(self):
+        self._run_stable_job_case('test_5')
+
+    def test_6(self):
+        self._run_stable_job_case('test_6')
+
+    def test_7(self):
+        self._run_stable_job_case('test_7')
 
 
 def test_func(self):

@@ -23,7 +23,7 @@ import unittest
 import traceback
 from datetime import datetime
 
-from collections import OrderedDict
+from collections import OrderedDict, deque
 
 # This ensures that absolute imports of typ modules will work when
 # running typ/runner.py as a script even if typ is not installed.
@@ -773,14 +773,37 @@ class Runner(object):
 
     def _run_list(self, stats, result_set, test_inputs, jobs, pool):
         running_jobs = set()
+        stable_jobs = jobs > 1 and getattr(pool, 'stable_jobs', False)
+
+        def send_test(test_input, worker_num=None):
+            stats.started += 1
+            pool.send(test_input, worker_num=worker_num)
+            running_jobs.add(test_input.name)
+            self._print_test_started(stats, test_input)
+
+        if stable_jobs:
+            # Pre-partition tests into per-worker queues in the parent process
+            # so each worker runs the exact same round-robin subset of tests
+            # (test i -> worker (i % jobs) + 1) while keeping at most one test
+            # in flight per worker. This prevents a slow test on one worker from
+            # causing fast completions on other workers to round-robin all
+            # in-flight slots into the slow worker's queue, starving idle
+            # workers, while still allowing --typ-max-failures to stop cleanly
+            # without pre-dumping remaining tests into child queues.
+            worker_queues = [
+                deque(test_inputs[w::jobs]) for w in range(jobs)
+            ]
+            del test_inputs[:]
+            for w, queue in enumerate(worker_queues, start=1):
+                if queue:
+                    send_test(queue.popleft(), worker_num=w)
+        else:
+            worker_queues = None
 
         while test_inputs or running_jobs:
-            while test_inputs and (len(running_jobs) < jobs):
-                test_input = test_inputs.pop(0)
-                stats.started += 1
-                pool.send(test_input)
-                running_jobs.add(test_input.name)
-                self._print_test_started(stats, test_input)
+            if not stable_jobs:
+                while test_inputs and (len(running_jobs) < jobs):
+                    send_test(test_inputs.pop(0))
 
             result, should_retry_on_failure = pool.get()
             if result.is_regression:
@@ -803,6 +826,11 @@ class Runner(object):
             result_set.add(result)
             stats.finished += 1
             self._print_test_finished(stats, result)
+
+            if stable_jobs:
+                queue = worker_queues[result.worker - 1]
+                if queue:
+                    send_test(queue.popleft(), worker_num=result.worker)
 
     def _print_test_started(self, stats, test_input):
         if self.args.quiet:

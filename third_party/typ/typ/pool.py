@@ -62,9 +62,18 @@ class _RequestPool(object):
         num_queues = jobs if stable_jobs else 1
         self.requests = [multiprocessing.Queue() for _ in range(num_queues)]
 
-    def put(self, request):
-        self.get_request_queue(self.next_request_index).put(request)
-        self.next_request_index = (self.next_request_index + 1) % len(self.requests)
+    def put(self, request, worker_num=None):
+        if worker_num is not None:
+            if not self.stable_jobs:
+                raise ValueError(
+                    'worker_num cannot be specified when stable_jobs is False')
+            if not 1 <= worker_num <= len(self.requests):
+                raise ValueError('worker_num %d out of range [1, %d]' %
+                                 (worker_num, len(self.requests)))
+            self.get_request_queue(worker_num - 1).put(request)
+        else:
+            self.get_request_queue(self.next_request_index).put(request)
+            self.next_request_index = (self.next_request_index + 1) % len(self.requests)
 
     def get_request_queue(self, job):
         return self.requests[job] if self.stable_jobs else self.requests[0]
@@ -75,11 +84,13 @@ class _ProcessPool(object):
     def __init__(self, host, jobs, stable_jobs, callback, context, pre_fn, post_fn):
         self.host = host
         self.jobs = jobs
+        self.stable_jobs = stable_jobs
         self.request_pool = _RequestPool(jobs, stable_jobs)
         self.responses = multiprocessing.Queue()
         self.workers = []
         self.discarded_responses = []
         self.closed = False
+        self.joined = False
         self.erred = False
         for worker_num in range(1, jobs + 1):
             w = multiprocessing.Process(target=_loop,
@@ -90,8 +101,8 @@ class _ProcessPool(object):
             w.start()
             self.workers.append(w)
 
-    def send(self, msg, msg_type=_MessageType.Request):
-        self.request_pool.put((_MessageType.Request, msg))
+    def send(self, msg, msg_type=_MessageType.Request, worker_num=None):
+        self.request_pool.put((msg_type, msg), worker_num=worker_num)
 
     def get(self):
         msg_type, resp = self.responses.get()
@@ -103,11 +114,14 @@ class _ProcessPool(object):
         return resp
 
     def close(self):
-        for _ in self.workers:
-            self.request_pool.put((_MessageType.Close, None))
+        for worker_idx in range(len(self.workers)):
+            self.request_pool.get_request_queue(worker_idx).put(
+                (_MessageType.Close, None))
         self.closed = True
 
     def join(self):
+        if self.joined:
+            return []
         # TODO: one would think that we could close self.requests in close(),
         # above, and close self.responses below, but if we do, we get
         # weird tracebacks in the daemon threads multiprocessing starts up.
@@ -126,6 +140,7 @@ class _ProcessPool(object):
             for w in self.workers:
                 w.terminate()
                 w.join()
+            self.joined = True
             return []
 
         final_responses = []
@@ -147,6 +162,7 @@ class _ProcessPool(object):
 
         for w in self.workers:
             w.join()
+        self.joined = True
 
         # TODO: See comment above at the beginning of the function for
         # why this is commented out.
@@ -203,6 +219,7 @@ class _AsyncPool(object):
     def __init__(self, host, jobs, callback, context, pre_fn, post_fn):
         self.host = host or Host()
         self.jobs = jobs
+        self.stable_jobs = False
         self.callback = callback
         self.context = copy.deepcopy(context)
         self.msgs = []
@@ -211,7 +228,9 @@ class _AsyncPool(object):
         self.context_after_pre = pre_fn(self.host, 1, self.context)
         self.final_context = None
 
-    def send(self, msg):
+    def send(self, msg, worker_num=None):
+        if worker_num is not None and worker_num != 1:
+            raise ValueError('worker_num %d out of range [1, 1]' % worker_num)
         self.msgs.append(msg)
 
     def get(self):
