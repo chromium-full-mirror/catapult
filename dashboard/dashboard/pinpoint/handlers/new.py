@@ -81,10 +81,12 @@ _ATTEMPT_COUNT_LIMIT = 150
 _ENFORCE_TRYJOB_USER_CHECK = False
 _ENFORCE_USER_DELEGATION = False
 
-# Arguments that define where and how the Swarming tasks run. They only come
-# from the bot configuration; request values are ignored.
+# Arguments that define where and how the Swarming tasks run or where builds
+# are triggered. They only come from the bot configuration; request values are
+# ignored.
 _CONFIGURATION_ONLY_ARGUMENTS = ('swarming_server', 'dimensions', 'cipd_input',
-                                 'caches', 'command', 'relative_cwd')
+                                 'caches', 'command', 'relative_cwd', 'bucket',
+                                 'builder')
 
 
 def _CheckUser():

@@ -43,7 +43,7 @@ _BASE_REQUEST = {
 _CONFIGURATION_ARGUMENTS = {
     'browser': 'release',
     'builder': 'Mac Builder',
-    'bucket': 'luci.bucket',
+    'bucket': 'luci.chrome.try',
     'dimensions': '[{"key": "pool", "value": "cool pool"}]',
     'repository': 'chromium',
     'swarming_server': 'https://chromium-swarm.appspot.com',
@@ -80,6 +80,8 @@ class _NewTest(test.TestCase):
     })
     config_with_bad_server = _CONFIGURATION_ARGUMENTS.copy()
     config_with_bad_server['swarming_server'] = 'https://example.com'
+    config_with_bad_bucket = _CONFIGURATION_ARGUMENTS.copy()
+    config_with_bad_bucket['bucket'] = 'luci.chrome.ci'
     stored_object.Set(
         key, {
             'chromium-rel-mac11-pro': _CONFIGURATION_ARGUMENTS,
@@ -87,6 +89,7 @@ class _NewTest(test.TestCase):
             'test-config-with-target': config_with_target,
             'test-config-with-task-fields': config_with_task_fields,
             'test-config-with-bad-server': config_with_bad_server,
+            'test-config-with-bad-bucket': config_with_bad_bucket,
             'test-config-alias': {
                 'alias': 'test-config-with-target'
             },
@@ -917,6 +920,27 @@ class NewTest(_NewTest):
         self.assertIn('error', json.loads(response.body))
         get_alive_bots.assert_not_called()
 
+  def testBuildBucketAndBuilderFromConfigurationWin(self):
+    request = dict(_BASE_REQUEST)
+    request['bucket'] = 'luci.chrome.ci'
+    request['builder'] = 'linux-builder-perf'
+    response = self.Post('/api/new', request, status=200)
+    job = job_module.JobFromId(json.loads(response.body)['jobId'])
+    find_isolate_quest = job.state._quests[0]
+    self.assertEqual(find_isolate_quest._bucket, 'luci.chrome.try')
+    self.assertEqual(find_isolate_quest._builder_name, 'Mac Builder')
+    self.assertNotIn('bucket', job.arguments)
+    self.assertNotIn('builder', job.arguments)
+
+  def testUnsupportedBucketInConfiguration(self):
+    request = dict(_BASE_REQUEST)
+    request['configuration'] = 'test-config-with-bad-bucket'
+    with mock.patch('dashboard.services.swarming.GetAliveBotsByDimensions',
+                    mock.MagicMock(return_value=['a'])) as get_alive_bots:
+      response = self.Post('/api/new', request, status=400)
+    self.assertIn('error', json.loads(response.body))
+    get_alive_bots.assert_not_called()
+
   def testArgumentsWithoutConfigurationDropSwarmingTaskFields(self):
     # /api/job also goes through this merge, with or without a configuration.
     arguments = {
@@ -927,9 +951,11 @@ class NewTest(_NewTest):
         'caches': '[]',
         'command': '["echo", "hello"]',
         'relative_cwd': 'out/Other',
+        'bucket': 'luci.chrome.ci',
+        'builder': 'linux-builder-perf',
     }
     result = new._ArgumentsWithConfiguration(arguments)
     for k in ('swarming_server', 'dimensions', 'cipd_input', 'caches',
-              'command', 'relative_cwd'):
+              'command', 'relative_cwd', 'bucket', 'builder'):
       self.assertNotIn(k, result)
     self.assertEqual(result['benchmark'], 'speedometer')

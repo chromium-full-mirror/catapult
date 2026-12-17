@@ -22,6 +22,12 @@ from dashboard.common import utils
 
 BUCKET = 'master.tryserver.chromium.perf'
 
+ALLOWED_BUCKETS = frozenset({
+    'luci.chrome.try',
+    'luci.chromium.try',
+    'luci.webrtc.perf',
+})
+
 _PP_TO_PERF_BUILDER_MAP = {
     'Linux Builder Perf':
         'linux-builder-perf',
@@ -115,7 +121,11 @@ class FindIsolate(quest.Quest):
       if arg not in arguments:
         raise TypeError('Missing "{0}" argument'.format(arg))
 
-    return cls(arguments['builder'], arguments['target'], arguments['bucket'],
+    bucket = arguments['bucket']
+    if bucket not in ALLOWED_BUCKETS:
+      raise ValueError('Unsupported buildbucket bucket: %s' % bucket)
+
+    return cls(arguments['builder'], arguments['target'], bucket,
                arguments.get('fallback_target'), arguments['comparison_mode'])
   def CompleteExecutions(self, change, index, result_arguments):
     for e in self._started_executions[change][:index+1]:

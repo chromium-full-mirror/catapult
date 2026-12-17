@@ -191,7 +191,7 @@ class JobTest(test.TestCase):
             'win-10_laptop_low_end-perf': {
                 'builder': 'foo',
                 'target': 'bar',
-                'bucket': 'try',
+                'bucket': 'luci.chrome.try',
                 'swarming_server': 'https://chrome-swarming.appspot.com',
                 'dimensions': [{
                     'key': 'pool',
@@ -267,7 +267,7 @@ class MarshalObjectsTest(test.TestCase):
             'win-10_laptop_low_end-perf': {
                 'builder': 'foo',
                 'target': 'bar',
-                'bucket': 'try',
+                'bucket': 'luci.chrome.try',
                 'swarming_server': 'https://chrome-swarming.appspot.com',
                 'dimensions': [{
                     'key': 'pool',
@@ -308,7 +308,7 @@ class MarshalObjectsTest(test.TestCase):
             'win-10_laptop_low_end-perf': {
                 'builder': 'foo',
                 'target': 'bar',
-                'bucket': 'try',
+                'bucket': 'luci.chrome.try',
                 'swarming_server': 'https://chrome-swarming.appspot.com',
                 'dimensions': [{
                     'key': 'pool',

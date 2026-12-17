@@ -63,15 +63,46 @@ class FindIsolateQuestTest(unittest.TestCase):
     arguments = {
         'builder': 'Mac Builder',
         'target': 'telemetry_perf_tests',
-        'bucket': 'luci.bucket',
+        'bucket': 'luci.chrome.try',
         'comparison_mode': 'try'
     }
     expected = find_isolate.FindIsolate(
         'Mac Builder',
         'telemetry_perf_tests',
-        'luci.bucket',
+        'luci.chrome.try',
         comparison_mode='try')
     self.assertEqual(find_isolate.FindIsolate.FromDict(arguments), expected)
+
+  def testAllowedBuckets(self):
+    for bucket in ('luci.chrome.try', 'luci.chromium.try', 'luci.webrtc.perf'):
+      with self.subTest(bucket=bucket):
+        arguments = {
+            'builder': 'Mac Builder',
+            'target': 'telemetry_perf_tests',
+            'bucket': bucket,
+            'comparison_mode': 'try',
+        }
+        quest = find_isolate.FindIsolate.FromDict(arguments)
+        self.assertEqual(quest._bucket, bucket)
+
+  def testUnsupportedBucket(self):
+    for bucket in (
+        'luci.chrome.ci',
+        'chrome/ci',
+        'luci.chrome-m150.ci',
+        'luci.chrome.official',
+        'luci.bucket',
+        '',
+    ):
+      with self.subTest(bucket=bucket):
+        arguments = {
+            'builder': 'Mac Builder',
+            'target': 'telemetry_perf_tests',
+            'bucket': bucket,
+            'comparison_mode': 'try',
+        }
+        with self.assertRaises(ValueError):
+          find_isolate.FindIsolate.FromDict(arguments)
 
 
 class _FindIsolateExecutionTest(test.TestCase):
