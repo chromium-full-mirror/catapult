@@ -33,7 +33,6 @@ _EXCLUDED_PATHS = (
     r'^dashboard[\\/]dashboard[\\/]sheriff_config[\\/].*_pb2.py$',
     r'^dashboard[\\/]sandwich_verification[\\/]cabe/proto/v1[\\/].*_pb2.py$',
     r'^dashboard[\\/]sandwich_verification[\\/]cabe/proto/v1[\\/].*_pb2_grpc.py$', # pylint: disable=line-too-long
-    r'^experimental[\\/]trace_on_tap[\\/]third_party[\\/].*',
     r'^experimental[\\/]perf_sheriffing_emailer[\\/].*.js',
     r'^perf_insights[\\/]test_data[\\/].*',
     r'^perf_insights[\\/]third_party[\\/].*',
