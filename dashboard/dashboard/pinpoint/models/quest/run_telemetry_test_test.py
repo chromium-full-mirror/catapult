@@ -642,26 +642,33 @@ class FromDictTest(unittest.TestCase):
     self.assertEqual(arguments['story'], 'agsa-simple')
 
   def testCrossbenchBrowserStartupWithStory(self):
-    arguments = dict(_BASE_ARGUMENTS)
-    arguments['benchmark'] = 'browser_startup.crossbench'
-    arguments['story'] = 'newtab_startup'
+    for benchmark in (
+        'browser_startup.crossbench',
+        'browser_startup_baseline.crossbench',
+        'browser_startup_default.crossbench',
+        'browser_startup_optimization.crossbench',
+    ):
+      with self.subTest(benchmark=benchmark):
+        arguments = dict(_BASE_ARGUMENTS)
+        arguments['benchmark'] = benchmark
+        arguments['story'] = 'newtab_startup'
 
-    quest = run_telemetry_test.RunTelemetryTest.FromDict(arguments)
+        quest = run_telemetry_test.RunTelemetryTest.FromDict(arguments)
 
-    extra_args = [
-        '--benchmark-display-name=browser_startup.crossbench',
-        '--benchmarks=browser-startup',
-        '--stories=newtab_startup',
-        '--browser=release',
-    ] + run_performance_test._DEFAULT_EXTRA_ARGS
-    expected = run_telemetry_test.RunTelemetryTest(
-        _SERVER, run_test_test.DIMENSIONS, extra_args, {
-            'benchmark': 'browser_startup.crossbench',
-            'hasfilter': '1',
-            'storyfilter': 'newtab_startup',
-        }, _TELEMETRY_COMMAND[:-1] + ['../../third_party/crossbench/cb.py'],
-        'out/Release')
-    self.assertEqual(quest, expected)
+        extra_args = [
+            f'--benchmark-display-name={benchmark}',
+            '--benchmarks=browser-startup',
+            '--stories=newtab_startup',
+            '--browser=release',
+        ] + run_performance_test._DEFAULT_EXTRA_ARGS
+        expected = run_telemetry_test.RunTelemetryTest(
+            _SERVER, run_test_test.DIMENSIONS, extra_args, {
+                'benchmark': benchmark,
+                'hasfilter': '1',
+                'storyfilter': 'newtab_startup',
+            }, _TELEMETRY_COMMAND[:-1] + ['../../third_party/crossbench/cb.py'],
+            'out/Release')
+        self.assertEqual(quest, expected)
 
   def testCrossbenchScrolling(self):
     arguments = dict(_BASE_ARGUMENTS)

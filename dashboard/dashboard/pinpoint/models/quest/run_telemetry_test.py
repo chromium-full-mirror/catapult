@@ -122,6 +122,12 @@ _CROSSBENCH_NAME = {
     'web_power.crossbench': 'web-power',
     # Browser Startup
     'browser_startup.crossbench': 'browser-startup',
+    'browser_startup_baseline.crossbench': 'browser-startup',
+    # Pinpoint-only alias to run browser-startup unflagged. Must stay out of
+    # shard maps or --bot will quietly inject flags; defaults to --repeat=1,
+    # so pass --repeat=10 in extra test args to match shard-mapped variants.
+    'browser_startup_default.crossbench': 'browser-startup',
+    'browser_startup_optimization.crossbench': 'browser-startup',
     # Scrolling
     'scrolling.crossbench': 'web-power-scroll',
 }
