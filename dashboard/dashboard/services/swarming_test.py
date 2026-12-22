@@ -244,3 +244,35 @@ class TasksTest(_SwarmingTest):
     response = swarming.Swarming(_SERVER).Tasks().New(body)
     self._AssertCorrectResponse(response)
     self._AssertV2RequestMadeOnce('Tasks/NewTask', method='POST', body=body)
+
+  def testListDefault(self):
+    response = swarming.Swarming(_SERVER).Tasks().List('Chrome-perf')
+    body = {
+        'state': None,
+        'tags': ['pool:Chrome-perf'],
+    }
+    self._AssertCorrectResponse(response)
+    self._AssertV2RequestMadeOnce('Tasks/ListTasks', method='POST', body=body)
+
+  def testListWithLimitAndCursor(self):
+    response = swarming.Swarming(_SERVER).Tasks().List(
+        'Chrome-perf', limit=1000, cursor='next-page')
+    body = {
+        'state': None,
+        'tags': ['pool:Chrome-perf'],
+        'limit': 1000,
+        'cursor': 'next-page',
+    }
+    self._AssertCorrectResponse(response)
+    self._AssertV2RequestMadeOnce('Tasks/ListTasks', method='POST', body=body)
+
+  def testListWithLimitAndEmptyCursorOmitsCursor(self):
+    response = swarming.Swarming(_SERVER).Tasks().List(
+        'Chrome-perf', state='QUERY_PENDING', limit=1000, cursor='')
+    body = {
+        'state': 'QUERY_PENDING',
+        'tags': ['pool:Chrome-perf'],
+        'limit': 1000,
+    }
+    self._AssertCorrectResponse(response)
+    self._AssertV2RequestMadeOnce('Tasks/ListTasks', method='POST', body=body)

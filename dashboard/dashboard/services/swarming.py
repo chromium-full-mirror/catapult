@@ -194,10 +194,11 @@ class Tasks:
     return request.RequestJson(url, method='POST', body=request_body)
 
   # /prpc/swarming.v2.Tasks/ListTasks
-  def List(self, pool_name, state=None):
-    """List the tasks in PENDING state in a certain pool.
+  def List(self, pool_name, state=None, limit=None, cursor=None):
+    """List tasks in a pool, defaulting to PENDING tasks.
 
-    The default state parameter has value 'PENDING'.
+    When state is None, Swarming v2 applies the StateQuery proto enum default
+    (0 = QUERY_PENDING).
     Returns {'items': [
                 {
                   'taskId': the id of the swarming task
@@ -209,6 +210,7 @@ class Tasks:
                 },
                 ...
               ],
+              'cursor': optional pagination cursor for the next page,
               'now': the current timestamp
             }
     """
@@ -216,6 +218,10 @@ class Tasks:
         'state': state,
         'tags': [f'pool:{pool_name}'],
     }
+    if limit is not None:
+      request_body['limit'] = limit
+    if cursor:
+      request_body['cursor'] = cursor
     url = '%s/%s.Tasks/ListTasks' % (self._server, _V2_PRPC_PREFIX)
     logging.debug('[Swarming] ListTasks: %s', json.dumps(request_body))
 

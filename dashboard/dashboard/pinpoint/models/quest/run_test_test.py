@@ -16,6 +16,8 @@ from dashboard.pinpoint.models.change import change
 from dashboard.pinpoint.models import errors
 from dashboard.pinpoint.models.quest import run_test
 
+# pylint: disable=too-many-lines
+
 SERVER = 'https://chromium-swarm.appspot.com'
 
 DIMENSIONS = [
@@ -373,8 +375,10 @@ class RunTestFullTest(_RunTestExecutionTest):
             ],
         })
 
-  @mock.patch('dashboard.pinpoint.models.quest.run_test.RunTest._GetABOrderings'
-             )
+  @mock.patch('dashboard.services.swarming.Tasks.List',
+              mock.MagicMock(return_value={}))
+  @mock.patch(
+      'dashboard.pinpoint.models.quest.run_test.RunTest._GetABOrderings')
   def testBotAllocationAndScheduling(self, get_ab_orderings,
                                      swarming_task_result, swarming_tasks_new):
     # List of lists because side_effects returns one list element per call
@@ -436,9 +440,11 @@ class RunTestFullTest(_RunTestExecutionTest):
         GetPatch("hasha", "a")
     ])
 
-  @mock.patch('dashboard.pinpoint.models.quest.run_test.RunTest._GetABOrderings'
-             )
+  @mock.patch('dashboard.services.swarming.Tasks.List')
+  @mock.patch(
+      'dashboard.pinpoint.models.quest.run_test.RunTest._GetABOrderings')
   def testBotAllocationAndSchedulingNotAllSpawned(self, get_ab_orderings,
+                                                  swarming_tasks_list,
                                                   swarming_task_result,
                                                   swarming_tasks_new):
     # List of lists because side_effects returns one list element per call
@@ -467,8 +473,8 @@ class RunTestFullTest(_RunTestExecutionTest):
     execution.Poll()
 
     swarming_task_result.assert_not_called()
+    swarming_tasks_list.assert_not_called()
     self.assertEqual(swarming_tasks_new.call_count, 0)
-
 
   @mock.patch('dashboard.services.swarming.IsBotAlive',
               mock.MagicMock(return_value=True))
@@ -881,3 +887,346 @@ class BotIdHandlingTest(_RunTestExecutionTest):
     execution_2.Poll()
 
     self.assertEqual(swarming_tasks_new.call_count, 2)
+
+
+@mock.patch('dashboard.services.swarming.Tasks.New')
+@mock.patch('dashboard.services.swarming.Tasks.List')
+@mock.patch('dashboard.pinpoint.models.quest.run_test.RunTest._GetABOrderings')
+class PendingTasksBotSortTest(unittest.TestCase):
+
+  def _CreateTryQuest(self, dimensions, bots, attempt_count, tags=None):
+    quest = run_test.RunTest(SERVER, dimensions, ['arg'], _BASE_SWARMING_TAGS,
+                             None, None)
+    quest.PropagateJob(
+        FakeJob('cafef00d',
+                'https://pinpoint/cafef00d', 'try', 'user@example.com',
+                State(attempt_count), bots, 'some_batch_id', tags or {}))
+    return quest
+
+  def _StartAllExecutions(self, quest, attempt_count):
+    change_a = change.Change('a', variant=0)
+    change_b = change.Change('b', variant=1)
+    master = None
+    for i in range(attempt_count):
+      execution = quest.Start(change_a, 'cas-instance', 'hasha/111')
+      if i == 0:
+        master = execution
+    for _ in range(attempt_count):
+      quest.Start(change_b, 'cas-instance', 'hashb/111')
+    return master
+
+  def _ScheduledBotIds(self, swarming_tasks_new):
+    bot_ids = []
+    for call in swarming_tasks_new.call_args_list:
+      dims = call[0][0]['taskSlices'][0]['properties']['dimensions']
+      bot_id = [d['value'] for d in dims if d['key'] == 'id'][-1]
+      bot_ids.append(bot_id)
+    return bot_ids
+
+  def testRegularTryJobQueriesPoolDimensionAndSortsWithStableTies(
+      self, get_ab_orderings, swarming_tasks_list, swarming_tasks_new):
+    get_ab_orderings.return_value = [1, 0, 1]
+    swarming_tasks_new.return_value = {'taskId': 'task id'}
+    swarming_tasks_list.return_value = {
+        'items': [
+            {
+                'tags': ['id:bot_busy']
+            },
+            {
+                'tags': ['id:bot_busy']
+            },
+            {
+                'tags': ['id:bot_busy']
+            },
+            {
+                'tags': ['id:bot_mid']
+            },
+            {
+                'tags': ['id:unknown_bot']
+            },
+            {
+                'tags': ['id:unknown_bot']
+            },
+            {
+                'tags': ['pool:chrome.tests.pinpoint']
+            },
+        ],
+    }
+
+    dimensions = [
+        {
+            'key': 'pool',
+            'value': 'chrome.tests.pinpoint'
+        },
+        {
+            'key': 'os',
+            'value': 'Linux'
+        },
+    ]
+    quest = self._CreateTryQuest(
+        dimensions, ['bot_busy', 'bot_tie_b', 'bot_tie_a', 'bot_mid'], 3)
+    master = self._StartAllExecutions(quest, 3)
+    master.Poll()
+
+    swarming_tasks_list.assert_called_once_with(
+        pool_name='chrome.tests.pinpoint', limit=1000, cursor=None)
+    self.assertEqual(quest._bots,
+                     ['bot_tie_b', 'bot_tie_a', 'bot_mid', 'bot_busy'])
+    self.assertEqual(
+        self._ScheduledBotIds(swarming_tasks_new), [
+            'bot_tie_b', 'bot_tie_b', 'bot_tie_a', 'bot_tie_a', 'bot_mid',
+            'bot_mid'
+        ])
+
+  def testPerfOnCqQueriesPoolDimension(self, get_ab_orderings,
+                                       swarming_tasks_list, swarming_tasks_new):
+    get_ab_orderings.return_value = [1, 0]
+    swarming_tasks_new.return_value = {'taskId': 'task id'}
+    swarming_tasks_list.return_value = {
+        'items': [
+            {
+                'tags': ['id:win-1']
+            },
+            {
+                'tags': ['id:win-1']
+            },
+        ],
+    }
+
+    dimensions = [
+        {
+            'key': 'pool',
+            'value': 'chrome.tests.pinpoint-cq'
+        },
+        {
+            'key': 'os',
+            'value': 'Windows-10'
+        },
+    ]
+    quest = self._CreateTryQuest(
+        dimensions, ['win-1', 'win-2'], 2, tags={'origin': 'CQ'})
+    master = self._StartAllExecutions(quest, 2)
+    master.Poll()
+
+    swarming_tasks_list.assert_called_once_with(
+        pool_name='chrome.tests.pinpoint-cq', limit=1000, cursor=None)
+    self.assertEqual(
+        self._ScheduledBotIds(swarming_tasks_new),
+        ['win-2', 'win-2', 'win-1', 'win-1'])
+
+  def testCustomAndDuplicatePoolDimensionUsesLastPool(self, get_ab_orderings,
+                                                      swarming_tasks_list,
+                                                      swarming_tasks_new):
+    get_ab_orderings.return_value = [1]
+    swarming_tasks_new.return_value = {'taskId': 'task id'}
+    swarming_tasks_list.return_value = {'items': [{'tags': ['id:mac-1']}]}
+
+    dimensions = [
+        {
+            'key': 'pool',
+            'value': 'old.pool'
+        },
+        {
+            'key': 'os',
+            'value': 'Mac'
+        },
+        {
+            'key': 'pool',
+            'value': 'chrome.tests.pinpoint-cbb'
+        },
+    ]
+    quest = self._CreateTryQuest(dimensions, ['mac-1', 'mac-2'], 1)
+    master = self._StartAllExecutions(quest, 1)
+    master.Poll()
+
+    swarming_tasks_list.assert_called_once_with(
+        pool_name='chrome.tests.pinpoint-cbb', limit=1000, cursor=None)
+    self.assertEqual(
+        self._ScheduledBotIds(swarming_tasks_new), ['mac-2', 'mac-2'])
+
+  def testMissingOrEmptyPoolSkipsListTasks(self, get_ab_orderings,
+                                           swarming_tasks_list,
+                                           swarming_tasks_new):
+    for dimensions in (
+        [{
+            'key': 'os',
+            'value': 'Linux'
+        }],
+        [{
+            'key': 'pool',
+            'value': ''
+        }],
+        [{
+            'key': 'pool',
+            'value': '   '
+        }],
+    ):
+      with self.subTest(dimensions=dimensions):
+        swarming_tasks_list.reset_mock()
+        swarming_tasks_new.reset_mock()
+        get_ab_orderings.return_value = [1, 0]
+        swarming_tasks_new.return_value = {'taskId': 'task id'}
+
+        quest = self._CreateTryQuest(dimensions, ['b', 'a'], 2)
+        master = self._StartAllExecutions(quest, 2)
+        master.Poll()
+
+        swarming_tasks_list.assert_not_called()
+        self.assertEqual(
+            self._ScheduledBotIds(swarming_tasks_new), ['b', 'b', 'a', 'a'])
+
+  def testSingleBotSkipsListTasks(self, get_ab_orderings, swarming_tasks_list,
+                                  swarming_tasks_new):
+    get_ab_orderings.return_value = [1, 0]
+    swarming_tasks_new.return_value = {'taskId': 'task id'}
+
+    dimensions = [{'key': 'pool', 'value': 'chrome.tests.pinpoint'}]
+    quest = self._CreateTryQuest(dimensions, ['only-bot'], 2)
+    master = self._StartAllExecutions(quest, 2)
+    master.Poll()
+
+    swarming_tasks_list.assert_not_called()
+    self.assertEqual(
+        self._ScheduledBotIds(swarming_tasks_new),
+        ['only-bot', 'only-bot', 'only-bot', 'only-bot'])
+
+  def testListTasksErrorFallsBackToOriginalOrder(self, get_ab_orderings,
+                                                 swarming_tasks_list,
+                                                 swarming_tasks_new):
+    get_ab_orderings.return_value = [1, 0]
+    swarming_tasks_new.return_value = {'taskId': 'task id'}
+    swarming_tasks_list.side_effect = RuntimeError('swarming unavailable')
+
+    dimensions = [{'key': 'pool', 'value': 'chrome.tests.pinpoint'}]
+    quest = self._CreateTryQuest(dimensions, ['b', 'a'], 2)
+    master = self._StartAllExecutions(quest, 2)
+    master.Poll()
+
+    swarming_tasks_list.assert_called_once_with(
+        pool_name='chrome.tests.pinpoint', limit=1000, cursor=None)
+    self.assertEqual(
+        self._ScheduledBotIds(swarming_tasks_new), ['b', 'b', 'a', 'a'])
+
+  def testListTasksDeferredUntilAllAttemptsReady(self, get_ab_orderings,
+                                                 swarming_tasks_list,
+                                                 swarming_tasks_new):
+    get_ab_orderings.return_value = [1, 0]
+    swarming_tasks_new.return_value = {'taskId': 'task id'}
+    swarming_tasks_list.return_value = {'items': [{'tags': ['id:b']}]}
+
+    dimensions = [{'key': 'pool', 'value': 'chrome.tests.pinpoint'}]
+    quest = self._CreateTryQuest(dimensions, ['b', 'a'], 2)
+    change_a = change.Change('a', variant=0)
+    change_b = change.Change('b', variant=1)
+    master = quest.Start(change_a, 'cas-instance', 'hasha/111')
+    quest.Start(change_a, 'cas-instance', 'hasha/111')
+    quest.Start(change_b, 'cas-instance', 'hashb/111')
+
+    # Only 1 of 2 executions started for change_b: must not query Swarming yet.
+    master.Poll()
+    swarming_tasks_list.assert_not_called()
+    swarming_tasks_new.assert_not_called()
+
+    # Once all executions for both changes are ready, query Swarming once.
+    quest.Start(change_b, 'cas-instance', 'hashb/111')
+    master.Poll()
+    swarming_tasks_list.assert_called_once_with(
+        pool_name='chrome.tests.pinpoint', limit=1000, cursor=None)
+    self.assertEqual(
+        self._ScheduledBotIds(swarming_tasks_new), ['a', 'a', 'b', 'b'])
+
+  def testPendingTasksPaginationMergesAllPagesBeforeSorting(
+      self, get_ab_orderings, swarming_tasks_list, swarming_tasks_new):
+    get_ab_orderings.return_value = [1, 0]
+    swarming_tasks_new.return_value = {'taskId': 'task id'}
+    # Page 1 alone puts bot_a (1) ahead of bot_b (2); page 2 adds 2 more for
+    # bot_a (total 3), so merged sorting must place bot_b ahead of bot_a.
+    swarming_tasks_list.side_effect = [
+        {
+            'items': [
+                {
+                    'tags': ['id:bot_a']
+                },
+                {
+                    'tags': ['id:bot_b']
+                },
+                {
+                    'tags': ['id:bot_b']
+                },
+            ],
+            'cursor': 'cursor-2',
+        },
+        {
+            'items': [
+                {
+                    'tags': ['id:bot_a']
+                },
+                {
+                    'tags': ['id:bot_a']
+                },
+            ],
+        },
+    ]
+
+    dimensions = [{'key': 'pool', 'value': 'chrome.tests.pinpoint'}]
+    quest = self._CreateTryQuest(dimensions, ['bot_a', 'bot_b', 'bot_c'], 2)
+    master = self._StartAllExecutions(quest, 2)
+    master.Poll()
+
+    self.assertEqual(swarming_tasks_list.call_args_list, [
+        mock.call(pool_name='chrome.tests.pinpoint', limit=1000, cursor=None),
+        mock.call(
+            pool_name='chrome.tests.pinpoint', limit=1000, cursor='cursor-2'),
+    ])
+    self.assertEqual(quest._bots, ['bot_c', 'bot_b', 'bot_a'])
+    self.assertEqual(
+        self._ScheduledBotIds(swarming_tasks_new),
+        ['bot_c', 'bot_c', 'bot_b', 'bot_b'])
+
+  def testPendingTasksPageCapLogsWarningAndSortsPartial(self, get_ab_orderings,
+                                                        swarming_tasks_list,
+                                                        swarming_tasks_new):
+    get_ab_orderings.return_value = [1, 0]
+    swarming_tasks_new.return_value = {'taskId': 'task id'}
+    swarming_tasks_list.side_effect = [
+        {
+            'items': [{
+                'tags': ['id:bot_busy']
+            }],
+            'cursor': 'c1',
+        },
+        {
+            'items': [{
+                'tags': ['id:bot_busy']
+            }],
+            'cursor': 'c2',
+        },
+        {
+            'items': [{
+                'tags': ['id:bot_busy']
+            }],
+            'cursor': 'c3',
+        },
+        {
+            'items': [{
+                'tags': ['id:bot_idle']
+            }] * 10,
+        },
+    ]
+
+    dimensions = [{'key': 'pool', 'value': 'chrome.tests.pinpoint'}]
+    quest = self._CreateTryQuest(dimensions, ['bot_busy', 'bot_idle'], 2)
+    master = self._StartAllExecutions(quest, 2)
+    with self.assertLogs(level='WARNING') as logs:
+      master.Poll()
+
+    self.assertEqual(swarming_tasks_list.call_args_list, [
+        mock.call(pool_name='chrome.tests.pinpoint', limit=1000, cursor=None),
+        mock.call(pool_name='chrome.tests.pinpoint', limit=1000, cursor='c1'),
+        mock.call(pool_name='chrome.tests.pinpoint', limit=1000, cursor='c2'),
+    ])
+    self.assertTrue(any('partial' in msg for msg in logs.output))
+    self.assertEqual(quest._bots, ['bot_idle', 'bot_busy'])
+    self.assertEqual(
+        self._ScheduledBotIds(swarming_tasks_new),
+        ['bot_idle', 'bot_idle', 'bot_busy', 'bot_busy'])

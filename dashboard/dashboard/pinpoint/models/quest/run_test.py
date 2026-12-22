@@ -36,6 +36,11 @@ _BENCHMARK_TIMEOUTS = {
     'notification.embedder.crossbench': 5400,  # 1.5 hours
     'p90.embedder.crossbench': 5400,  # 1.5 hours
 }
+# Swarming v2 ListTasks enforces maxPageSize = 1000 (defaultPageSize = 100) in
+# luci-go swarming/server/rpcs/base.go (ValidateLimit, called by ListTasks in
+# swarming/server/rpcs/tasks_list_tasks.go).
+_PENDING_TASKS_PAGE_LIMIT = 1000
+_MAX_PENDING_TASKS_PAGES = 3
 
 
 def SwarmingTagsFromJob(job):
@@ -205,23 +210,45 @@ class RunTest(quest.Quest):
     self._started_executions[change].append(test_execution)
     return test_execution
 
-  def _StartAllTasks(self):
-    # We need to wait for all of the builds to be complete.
-    if len(self._started_executions) != 2:
+  def _GetPoolName(self):
+    pool_name = None
+    for d in self._dimensions or ():
+      if d.get('key') == 'pool':
+        pool_name = d.get('value')
+    if isinstance(pool_name, str):
+      return pool_name.strip() or None
+    return None
+
+  def _SortBotsByPendingTasks(self):
+    if not self._bots or len(self._bots) <= 1:
+      logging.debug(
+          '[Swarming] %d candidate bot(s); skipping pending-task sort.',
+          len(self._bots) if self._bots else 0)
       return
-    logging.debug('[Swarming] bots pool in current Quest: %s',
-                  [str(b) for b in self._bots])
+    pool_name = self._GetPoolName()
+    if not pool_name:
+      logging.debug(
+          '[Swarming] No pool dimension found; skipping pending-task sort.')
+      return
     # Try using the bots with the least pending tasks to fix b/443981559.
     try:
-      # Only use valid pool name for perf-on-cq jobs.
-      # We will apply to regular Pinpoint jobs later.
-      pool_name = 'chrome.tests.pinpoint-cq' if self._swarming_tags.get(
-          'perf_on_cq') else 'invalid.pool'
       logging.debug('[Swarming] Loading PENDING tasks from pool: %s', pool_name)
-      pending_task_list = swarming.Swarming(
-          self._swarming_server).Tasks().List(pool_name=pool_name)
-      pending_tasks = pending_task_list.get('items', [])
-      if len(pending_tasks) == 0:
+      tasks_client = swarming.Swarming(self._swarming_server).Tasks()
+      pending_tasks = []
+      cursor = None
+      for _ in range(_MAX_PENDING_TASKS_PAGES):
+        pending_task_list = tasks_client.List(
+            pool_name=pool_name, limit=_PENDING_TASKS_PAGE_LIMIT, cursor=cursor)
+        pending_tasks.extend(pending_task_list.get('items') or ())
+        cursor = pending_task_list.get('cursor')
+        if not cursor:
+          break
+      if cursor:
+        logging.warning(
+            '[Swarming] Pending tasks in pool %s exceeded %d pages '
+            '(%d tasks loaded); bot sort uses partial counts.', pool_name,
+            _MAX_PENDING_TASKS_PAGES, len(pending_tasks))
+      if not pending_tasks:
         logging.debug('[Swarming] No Pending Tasks. No need to sort.')
       else:
         logging.debug('[Swarming] %d pending tasks loaded.', len(pending_tasks))
@@ -236,9 +263,9 @@ class RunTest(quest.Quest):
         # }
         bot_tasks_counts = dict.fromkeys(self._bots, 0)
         for task in pending_tasks:
-          for tag in task.get('tags', []):
+          for tag in task.get('tags') or ():
             if tag.startswith('id:'):
-              bot_id = tag.split(':')[-1]
+              bot_id = tag.split(':', 1)[1]
               # it is possible that the bot was not alive when the job was newed.
               # don't mess up the original list for now.
               if bot_id in bot_tasks_counts:
@@ -252,13 +279,21 @@ class RunTest(quest.Quest):
       logging.warning(
           '[Swarming] Error when sorting the bots by pending tasks: %s', str(e))
 
+  def _StartAllTasks(self):
+    # We need to wait for all of the builds to be complete.
+    if len(self._started_executions) != 2:
+      return
     a_list, b_list = self._started_executions.values()
     if len(a_list) != self._attempt_count or len(b_list) != self._attempt_count:
       return
 
+    logging.debug('[Swarming] bots pool in current Quest: %s',
+                  [str(b) for b in (self._bots or ())])
+    self._SortBotsByPendingTasks()
+
     orderings = self._GetABOrderings(self._attempt_count)
     for i in range(self._attempt_count):
-      bot_id = self._bots[i % len(self._bots)]
+      bot_id = self._bots[i % len(self._bots)] if self._bots else None
       if orderings[i]:
         a_list[i]._StartTask(bot_id)
         b_list[i]._StartTask(bot_id)
